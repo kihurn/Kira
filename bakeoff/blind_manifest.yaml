@@ -1,6 +1,6 @@
 # Blind listening test. Paths are relative to the repository root.
-# Run bakeoff/scripts/expresso_clips.py first: it cuts the voice clips and anchor clips, and
-# prints the sentences and anchors to paste here, so that real recordings say the same words.
+# bakeoff/scripts/expresso_clips.py cuts the voice and anchor clips, then writes a copy of this
+# file with matching sentences and anchors to bakeoff/data/anchors/blind_manifest.yaml.
 sentences:
   - "Oh, you did."
   - "That's not what I expected."
