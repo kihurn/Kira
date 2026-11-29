@@ -1,5 +1,7 @@
 """Event orderings the plan's transition tables leave open."""
 
+import pytest
+
 from va_voice.core.events import (
     CancelReply,
     CommitTurn,
@@ -255,3 +257,21 @@ def test_late_backchannel_under_blank_review_at_last_phrase_cancels():
     run(fc, VadStart(11.0), Tick(11.85))
     assert fc.handle(PhrasePlayed(11.9, 7, 1)) == []
     assert fc.handle(Transcript(12.0, 1, "yeah")) == [CancelReply(7)]
+
+
+@pytest.mark.parametrize("text", ["...", "?", " - "])
+def test_punctuation_only_never_drafts_or_commits(text):
+    fc = FloorController()
+    acts = run(fc, VadStart(0), Transcript(0.3, 1, text), VadStop(0.5), SmartTurn(0.6, done=True),
+               Transcript(0.8, 2, text))
+    assert acts == []
+    assert fc.state == State.USER_PAUSED
+
+
+@pytest.mark.parametrize("text", ["...", "?"])
+def test_punctuation_only_never_cancels(text):
+    fc = speaking()
+    assert run(fc, VadStart(11.0), Transcript(11.35, 1, text)) == [Duck()]
+    assert fc.handle(Tick(11.85)) == [Unduck()]
+    assert fc.handle(Transcript(11.9, 2, text)) == []
+    assert fc.handle(PhrasePlayed(12.0, 7, 1)) == []

@@ -35,6 +35,11 @@ class FloorConfig:
     cues_enabled: frozenset[str] = frozenset()
 
 
+def _has_words(text: str) -> bool:
+    """Punctuation alone ("...", "?") counts as blank."""
+    return any(c.isalnum() for c in text)
+
+
 class FloorController:
     def __init__(self, config: FloorConfig = FloorConfig()) -> None:
         self._config = config
@@ -143,7 +148,7 @@ class FloorController:
             return []
         self._text = text
         actions: list[Action] = []
-        redraft = self._state is State.USER_PAUSED and bool(text.strip())
+        redraft = self._state is State.USER_PAUSED and _has_words(text)
         if self._draft_rev is not None or (redraft and not self._turn_done):
             self._draft_rev = None
             actions.append(DiscardDraftsOlderThan(rev_id))
@@ -167,7 +172,7 @@ class FloorController:
         return self._end_turn()
 
     def _end_turn(self) -> list[Action]:
-        if not self._text.strip():
+        if not _has_words(self._text):
             self._turn_done = True  # commit when the transcript arrives
             return []
         commit = CommitTurn(self._rev, self._text)
@@ -178,7 +183,7 @@ class FloorController:
         return [commit]
 
     def _start_draft(self) -> list[Action]:
-        if not self._text.strip() or self._draft_rev == self._rev:
+        if not _has_words(self._text) or self._draft_rev == self._rev:
             return []
         self._draft_rev = self._rev
         return [StartDraft(self._rev, self._text)]
@@ -195,7 +200,7 @@ class FloorController:
             if not self._reviewing:
                 self._text = ""
             return self._resume()
-        if self._text.strip():
+        if _has_words(self._text):
             return self._cancel_reply()
         if elapsed >= self._config.resume_timeout_s:
             self._reviewing = self._review_open(t)  # slow STT may still deliver words
@@ -207,7 +212,7 @@ class FloorController:
         return self._played >= self._n_phrases - 1
 
     def _review_cancels(self) -> bool:
-        if not self._text.strip():
+        if not _has_words(self._text):
             return False
         return self._answer_position() or not self._is_backchannel()
 
