@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from va_bakeoff.config import BakeoffSettings
-from va_bakeoff.load import LLMLoad, unload_all_models
+from va_bakeoff.load import LLMLoad, llm_gpu_fraction, unload_all_models
 
 URL = "http://ollama.test"
 SETTINGS = BakeoffSettings(llm_model="m:8b", ollama_url=URL)
@@ -87,3 +87,18 @@ def test_unload_reports_a_model_that_stays_loaded():
 
     with pytest.raises(RuntimeError, match="still loaded: a:1"):
         unload_all_models(URL, transport=httpx.MockTransport(handler), timeout_s=0.05)
+
+
+def ps(models):
+    return httpx.MockTransport(lambda request: httpx.Response(200, json={"models": models}))
+
+
+def test_llm_gpu_fraction():
+    transport = ps([{"name": "m:8b", "size": 1000, "size_vram": 750}])
+
+    assert llm_gpu_fraction(URL, "m:8b", transport=transport) == 0.75
+
+
+def test_llm_gpu_fraction_needs_the_model_loaded():
+    with pytest.raises(RuntimeError, match="m:8b is not loaded"):
+        llm_gpu_fraction(URL, "m:8b", transport=ps([]))

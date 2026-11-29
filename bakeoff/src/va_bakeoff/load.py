@@ -123,3 +123,14 @@ def unload_all_models(
         except httpx.HTTPError as exc:
             raise RuntimeError(f"Ollama not reachable at {url}: {exc}") from exc
     return names
+
+
+def llm_gpu_fraction(url: str, model: str, transport: httpx.BaseTransport | None = None) -> float:
+    """Share of the loaded model that sits on the GPU, from /api/ps."""
+    with httpx.Client(base_url=url, transport=transport, timeout=10.0) as client:
+        response = client.get("/api/ps")
+        response.raise_for_status()
+    for entry in response.json()["models"]:
+        if entry["name"] in (model, f"{model}:latest"):
+            return entry["size_vram"] / entry["size"]
+    raise RuntimeError(f"model {model} is not loaded")
