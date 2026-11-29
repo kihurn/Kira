@@ -3,7 +3,7 @@ import pytest
 import soundfile as sf
 
 from va_bakeoff.stt.bench import bench
-from va_bakeoff.stt.record import Sentence, load_sentences, record_all
+from va_bakeoff.stt.record import Sentence, input_rate, load_sentences, record_all
 
 SENTENCES = [
     Sentence("I live in Cheras.", ["Cheras"]),
@@ -78,3 +78,29 @@ def test_sentence_file_names_appear_in_their_sentences():
         assert sentence.names, sentence.text
         for name in sentence.names:
             assert " ".join(tokens(name)) in " ".join(tokens(sentence.text))
+
+
+def test_record_all_saves_at_the_microphone_rate(tmp_path):
+    def record():
+        return np.full(44100, 0.1, dtype=np.float32)
+
+    record_all(SENTENCES[:1], tmp_path, record, lambda prompt: "", rate=44100)
+
+    assert sf.info(tmp_path / "1.wav").samplerate == 44100
+
+
+def test_input_rate_falls_back_to_the_device_rate():
+    class Refuses16k:
+        class PortAudioError(Exception): ...
+
+        def check_input_settings(self, **settings):
+            raise self.PortAudioError("Invalid sample rate")
+
+        def query_devices(self, device, kind):
+            return {"default_samplerate": 44100.0}
+
+    class Accepts(Refuses16k):
+        def check_input_settings(self, **settings): ...
+
+    assert input_rate(Refuses16k(), 23) == 44100
+    assert input_rate(Accepts(), 1) == 16000

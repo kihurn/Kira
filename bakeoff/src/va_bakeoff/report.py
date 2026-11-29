@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from va_bakeoff.blind.generate import FILLED_MANIFEST
 from va_bakeoff.blind.manifest import TrialKey, load_manifest
 from va_bakeoff.blind.score import EntryScore, anchor_report, score
 from va_bakeoff.config import BakeoffSettings
@@ -235,9 +236,7 @@ def _load(paths: list[Path]) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--manifest", type=Path, default=Path("bakeoff/data/anchors/blind_manifest.yaml")
-    )
+    parser.add_argument("--manifest", type=Path, default=FILLED_MANIFEST)
     parser.add_argument("--notes", type=Path, default=Path("bakeoff/report_notes.md"))
     parser.add_argument("--out", type=Path, default=Path("bakeoff/report.md"))
     args = parser.parse_args()
