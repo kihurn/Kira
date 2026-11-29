@@ -16,6 +16,8 @@ from va_bakeoff.tts.base import TTSAdapter
 from va_bakeoff.tts.chatterbox_adapter import resolve_ref
 from va_bakeoff.tts_bench import ADAPTERS
 
+# written by scripts/expresso_clips.py, with the human anchor clips
+FILLED_MANIFEST = Path("bakeoff/data/anchors/blind_manifest.yaml")
 RATE = 24000
 LEVEL = 10 ** (-23 / 20)  # RMS every clip is set to, so loudness does not give the human away
 
@@ -91,7 +93,7 @@ def generate(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=Path("bakeoff/blind_manifest.yaml"))
+    parser.add_argument("--manifest", type=Path, default=FILLED_MANIFEST)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     # llm_model is not needed here

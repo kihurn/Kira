@@ -30,6 +30,7 @@ def record_all(
     out: Path,
     record: Callable[[], np.ndarray],
     ask: Callable[[str], object],
+    rate: int = RATE,
 ) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for n, sentence in enumerate(sentences, 1):
@@ -40,13 +41,24 @@ def record_all(
         while True:
             ask(prompt)
             wav = record()
-            if wav.size >= RATE // 2 and np.abs(wav).max() > 0.01:
+            if wav.size >= rate // 2 and np.abs(wav).max() > 0.01:
                 break
             prompt = f"\nThat take was silent or too short. Again:\n{sentence.text}\nEnter. "
-        sf.write(path, wav, RATE)
+        sf.write(path, wav, rate)
 
 
-def microphone(device: int | None) -> Callable[[], np.ndarray]:
+def input_rate(sounddevice, device: int | None) -> int:
+    """16 kHz if the device takes it. Some drivers (WDM-KS) do not resample."""
+    try:
+        sounddevice.check_input_settings(
+            device=device, samplerate=RATE, channels=1, dtype="float32"
+        )
+    except sounddevice.PortAudioError:
+        return int(sounddevice.query_devices(device, "input")["default_samplerate"])
+    return RATE
+
+
+def microphone(device: int | None, rate: int) -> Callable[[], np.ndarray]:
     import sounddevice
 
     def record() -> np.ndarray:
@@ -56,7 +68,7 @@ def microphone(device: int | None) -> Callable[[], np.ndarray]:
             blocks.append(data[:, 0].copy())
 
         with sounddevice.InputStream(
-            samplerate=RATE, channels=1, dtype="float32", device=device, callback=keep
+            samplerate=rate, channels=1, dtype="float32", device=device, callback=keep
         ):
             input("Recording... Enter to stop. ")
         return np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
@@ -76,5 +88,6 @@ def main() -> None:
         return
     print("Microphone:", sounddevice.query_devices(args.device, "input")["name"])
     out = BakeoffSettings(llm_model="unused").out_dir / "stt"
-    record_all(load_sentences(), out, microphone(args.device), input)
+    rate = input_rate(sounddevice, args.device)
+    record_all(load_sentences(), out, microphone(args.device, rate), input, rate)
     print(f"\nDone. Recordings are in {out}. To redo one, delete its wav and run this again.")
