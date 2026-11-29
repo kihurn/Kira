@@ -1,0 +1,80 @@
+"""va-stt-record: read each sentence aloud into out/stt/<n>.wav. Existing takes are kept."""
+
+import argparse
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+import yaml
+
+from va_bakeoff.config import BakeoffSettings
+
+RATE = 16000
+SENTENCE_FILE = Path(__file__).parents[3] / "stt_sentences.yaml"
+
+
+@dataclass
+class Sentence:
+    text: str
+    names: list[str]
+
+
+def load_sentences(path: Path = SENTENCE_FILE) -> list[Sentence]:
+    return [Sentence(**item) for item in yaml.safe_load(path.read_text(encoding="utf-8"))]
+
+
+def record_all(
+    sentences: list[Sentence],
+    out: Path,
+    record: Callable[[], np.ndarray],
+    ask: Callable[[str], object],
+) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for n, sentence in enumerate(sentences, 1):
+        path = out / f"{n}.wav"
+        if path.exists():
+            continue
+        prompt = f"\n[{n}/{len(sentences)}] {sentence.text}\nEnter to start recording. "
+        while True:
+            ask(prompt)
+            wav = record()
+            if wav.size >= RATE // 2 and np.abs(wav).max() > 0.01:
+                break
+            prompt = f"\nThat take was silent or too short. Again:\n{sentence.text}\nEnter. "
+        sf.write(path, wav, RATE)
+
+
+def microphone(device: int | None) -> Callable[[], np.ndarray]:
+    import sounddevice
+
+    def record() -> np.ndarray:
+        blocks = []
+
+        def keep(data, frames, time, status) -> None:
+            blocks.append(data[:, 0].copy())
+
+        with sounddevice.InputStream(
+            samplerate=RATE, channels=1, dtype="float32", device=device, callback=keep
+        ):
+            input("Recording... Enter to stop. ")
+        return np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
+
+    return record
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", type=int, help="input device number")
+    parser.add_argument("--list-devices", action="store_true")
+    args = parser.parse_args()
+    import sounddevice
+
+    if args.list_devices:
+        print(sounddevice.query_devices())
+        return
+    print("Microphone:", sounddevice.query_devices(args.device, "input")["name"])
+    out = BakeoffSettings(llm_model="unused").out_dir / "stt"
+    record_all(load_sentences(), out, microphone(args.device), input)
+    print(f"\nDone. Recordings are in {out}. To redo one, delete its wav and run this again.")

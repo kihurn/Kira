@@ -30,6 +30,8 @@ va-vram-probe = "va_bakeoff.vram:main"
 va-tts-bench = "va_bakeoff.tts_bench:main"
 va-blind-generate = "va_bakeoff.blind.generate:main"
 va-blind-serve = "va_bakeoff.blind.server:main"
+va-stt-record = "va_bakeoff.stt.record:main"
+va-stt-bench = "va_bakeoff.stt.bench:main"
 
 [build-system]
 requires = ["hatchling"]
