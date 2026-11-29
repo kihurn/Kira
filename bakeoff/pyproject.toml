@@ -19,6 +19,7 @@ dependencies = [
     "faster-whisper",
     "kokoro",
     "chatterbox-tts==0.1.7",
+    "voxcpm==2.0.3",
     "torch==2.6.0",
     "torchaudio==2.6.0",
     # resemble-perth (Chatterbox watermarker) imports pkg_resources

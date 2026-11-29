@@ -4,6 +4,7 @@ import soundfile as sf
 
 from va_bakeoff.tts.chatterbox_adapter import ChatterboxTurboAdapter
 from va_bakeoff.tts.kokoro_adapter import KokoroAdapter
+from va_bakeoff.tts.voxcpm_adapter import VoxCPMAdapter
 
 pytestmark = pytest.mark.gpu
 
@@ -35,6 +36,26 @@ def chatterbox(clean_gpu):
     adapter.load()
     yield adapter
     adapter.unload()
+
+
+@pytest.fixture(scope="module")
+def voxcpm(clean_gpu):
+    adapter = VoxCPMAdapter()
+    adapter.load()
+    yield adapter
+    adapter.unload()
+
+
+def test_voxcpm_streams_a_cloned_voice(voxcpm, kokoro, tmp_path):
+    words = "This is a calm reference recording. I am reading a few plain sentences, slowly."
+    sf.write(tmp_path / "ref.wav", synthesize(kokoro, words), kokoro.sample_rate)
+    (tmp_path / "ref.txt").write_text(words, encoding="utf-8")
+
+    chunks = list(voxcpm.synthesize_stream("Oh, you did. That is wonderful news.", tmp_path))
+
+    assert len(chunks) > 1, "not streaming"
+    assert all(c.dtype == np.float32 and c.ndim == 1 for c in chunks)
+    assert_speech(np.concatenate(chunks), voxcpm.sample_rate)
 
 
 def test_kokoro_speaks(kokoro):

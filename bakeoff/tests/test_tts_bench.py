@@ -1,4 +1,5 @@
 import json
+import time
 
 import numpy as np
 import pytest
@@ -7,7 +8,7 @@ from fakes import FakeClock, FakeTTS
 from va_bakeoff.config import BakeoffSettings
 from va_bakeoff.measure import TTSMeasurement
 from va_bakeoff.tts.chatterbox_adapter import resolve_ref
-from va_bakeoff.tts_bench import PHRASES, run_phrases, summarize, write_result
+from va_bakeoff.tts_bench import PHRASES, abort_after, run_phrases, summarize, write_result
 
 SETTINGS = BakeoffSettings(llm_model="m:8b")
 
@@ -76,3 +77,14 @@ def test_resolve_ref_prefers_style_clip_and_falls_back(tmp_path):
 def test_resolve_ref_missing_clip_is_an_error(tmp_path):
     with pytest.raises(FileNotFoundError, match="ref.wav"):
         resolve_ref(tmp_path, None)
+
+
+def test_abort_after_fires_only_when_the_block_overruns():
+    fired = []
+
+    with abort_after(5.0, lambda: fired.append("early")):
+        pass
+    with abort_after(0.01, lambda: fired.append("late")):
+        time.sleep(0.2)
+
+    assert fired == ["late"]

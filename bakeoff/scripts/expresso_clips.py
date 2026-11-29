@@ -73,12 +73,19 @@ def pick_sentences(clips: dict, styles: list[str]) -> list[tuple[str, str, dict[
     return picked
 
 
-def build_reference(candidates: list[str], files: list[Path]) -> tuple[np.ndarray, int] | None:
-    """Join whole utterances, in order, into one clip of 10 to 15 s. None if there is too little."""
+def build_reference(
+    candidates: dict[str, str], files: list[Path]
+) -> tuple[np.ndarray, int, str] | None:
+    """Join whole utterances, in order, into one 10 to 15 s clip with its transcript.
+
+    candidates: clip id -> text. None if there is too little speech.
+    """
+    ids = list(candidates)
+    words: list[str] = []
     parts: list[np.ndarray] = []
     total = 0.0
-    for start in range(0, len(candidates), 20):
-        batch = candidates[start : start + 20]
+    for start in range(0, len(ids), 20):
+        batch = ids[start : start + 20]
         audio = load_audio(files, set(batch))
         for clip_id in batch:
             wav, rate = audio[clip_id]
@@ -88,9 +95,10 @@ def build_reference(candidates: list[str], files: list[Path]) -> tuple[np.ndarra
             if parts:
                 parts.append(np.zeros(int(GAP_S * rate), dtype=np.float32))
             parts.append(wav)
+            words.append(candidates[clip_id])
             total += added
             if total >= MIN_S:
-                return np.concatenate(parts), rate
+                return np.concatenate(parts), rate, " ".join(words)
     return None
 
 
@@ -109,12 +117,16 @@ def extract(data: Path, voices: Path, out: Path, template: Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     manifest["sentences"] = [text for text, _, _ in sentences]
     manifest["anchors"] = []
-    entry_of = {Path(e["voice_dir"]).name: e["id"] for e in manifest["entries"] if e["voice_dir"]}
+    entries_of: dict[str, list[str]] = {}
+    for e in manifest["entries"]:
+        if e["voice_dir"]:
+            entries_of.setdefault(Path(e["voice_dir"]).name, []).append(e["id"])
     # real recordings: the first sentence of each speaker, in all contexts
     anchored = list(enumerate(sentences[: len(SPEAKERS)]))
     audio = load_audio(files, {i for _, (_, _, ids) in anchored for i in ids.values()})
     for sentence, (_, speaker, ids) in anchored:
-        for context, style in zip(contexts, styles, strict=True):
+        blocks = entries_of.get(f"expresso_{speaker}", [None])
+        for number, (context, style) in enumerate(zip(contexts, styles, strict=True)):
             path = out / f"{speaker}_{context}.wav"
             sf.write(path, *audio[ids[style]])
             manifest["anchors"].append(
@@ -123,7 +135,7 @@ def extract(data: Path, voices: Path, out: Path, template: Path) -> Path:
                     "wav": path.as_posix(),
                     "sentence": sentence,
                     "context": context,
-                    "entry": entry_of.get(f"expresso_{speaker}"),
+                    "entry": blocks[number % len(blocks)],
                 }
             )
 
@@ -133,20 +145,22 @@ def extract(data: Path, voices: Path, out: Path, template: Path) -> Path:
         wanted = {"ref.wav": CALM} | {f"ref_{style}.wav": (style,) for style in styles}
         for name, from_styles in wanted.items():
             # a reference never says a test sentence, so the clone cannot copy its delivery
-            candidates = [
-                clip_id
+            candidates = {
+                clip_id: text
                 for style in from_styles
                 for clip_id, text in sorted(clips.get((speaker, style), {}).items())
                 if text not in sentence_texts
-            ]
+            }
             reference = build_reference(candidates, files)
             if reference is None:
                 if name == "ref.wav":
                     raise RuntimeError(f"{speaker}: not enough calm speech for a 10 s reference")
                 print(f"{speaker}: no {name}, too little speech in that style")
                 continue
-            sf.write(folder / name, *reference)
-            print(f"{folder / name}: {len(reference[0]) / reference[1]:.1f} s")
+            wav, rate, words = reference
+            sf.write(folder / name, wav, rate)
+            (folder / name).with_suffix(".txt").write_text(words + "\n", encoding="utf-8")
+            print(f"{folder / name}: {len(wav) / rate:.1f} s")
 
     path = out / "blind_manifest.yaml"
     path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")

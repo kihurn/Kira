@@ -54,6 +54,9 @@ def test_extract_writes_reference_clips_and_manifest(tmp_path):
         voice = tmp_path / "voices" / f"expresso_{speaker}"
         for name in ("ref.wav", "ref_happy.wav", "ref_sad.wav", "ref_confused.wav"):
             assert 10.0 <= seconds(voice / name) <= 15.0, name
+            # the transcript of exactly what the clip says, for adapters that need it
+            words = (voice / name).with_suffix(".txt").read_text(encoding="utf-8")
+            assert words.count(f"{speaker} reads line number") == 3, name
     assert not (tmp_path / "voices" / "expresso_ex01").exists()
 
     manifest = load_manifest(manifest_path)
@@ -61,10 +64,12 @@ def test_extract_writes_reference_clips_and_manifest(tmp_path):
     assert len(manifest.anchors) == 6
     for anchor in manifest.anchors:
         assert anchor.wav.is_file()
-        assert anchor.entry == f"chatterbox-{anchor.id.split('-')[1]}"
+        assert anchor.entry.endswith(anchor.id.split("-")[1])
+    # a speaker with several entries gets its recordings spread over their blocks
+    assert len({a.entry for a in manifest.anchors}) == 4
     # each speaker's three recordings of one sentence, one per context, in that speaker's block
-    assert {(a.sentence, a.context, a.entry) for a in manifest.anchors} == {
-        (sentence, context, f"chatterbox-{speaker}")
+    assert {(a.sentence, a.context, a.id) for a in manifest.anchors} == {
+        (sentence, context, f"human-{speaker}-{context}")
         for sentence, speaker in enumerate(("ex02", "ex04"))
         for context in ("good_news", "corrected", "skeptical")
     }
