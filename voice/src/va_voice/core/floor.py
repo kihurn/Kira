@@ -98,8 +98,8 @@ class FloorController:
         return []
 
     def _reply_started(self, reply: ReplyStarted) -> list[Action]:
-        speaking_words = self._state is State.USER_SPEAKING and _has_words(self._text)
-        if self._state is State.USER_PAUSED or speaking_words:
+        user_turn = self._state in (State.USER_SPEAKING, State.USER_PAUSED)
+        if user_turn and _has_words(self._text):
             return [CancelReply(reply.reply_id)]  # stale: the user has moved on
         self._reply_id = reply.reply_id
         self._n_phrases = reply.n_phrases
@@ -109,9 +109,9 @@ class FloorController:
         if self._state is State.ASSISTANT_DUCKED:
             self._onset = reply.t  # the client stays ducked
             return []
-        if self._vad_active:
+        if self._vad_active or self._state is State.USER_PAUSED:
+            # No words yet: an overlap until they arrive. A pending turn end carries over.
             self._onset = reply.t
-            self._turn_done = False
             self._state = State.ASSISTANT_DUCKED
             return [Duck()]
         self._state = State.ASSISTANT_SPEAKING

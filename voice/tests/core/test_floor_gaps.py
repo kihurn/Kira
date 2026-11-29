@@ -318,9 +318,27 @@ def test_punctuation_only_never_cancels(text):
     assert fc.handle(PhrasePlayed(12.0, 7, 2)) == []
 
 
-def test_reply_starting_while_user_paused_without_words_is_cancelled():
+def test_reply_starting_while_user_paused_without_words_is_treated_as_overlap():
     fc = FloorController()
     run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True))
-    assert fc.handle(ReplyStarted(2.2, 8, 3, False)) == [CancelReply(8)]
-    assert fc.state == State.USER_PAUSED
-    assert fc.handle(Transcript(2.3, 1, "hello")) == [CommitTurn(1, "hello")]
+    assert fc.handle(ReplyStarted(2.2, 8, 3, False)) == [Duck()]
+    assert fc.state == State.ASSISTANT_DUCKED
+    acts = fc.handle(Transcript(2.55, 1, "hello"))
+    assert acts == [CancelReply(8), CommitTurn(1, "hello")]
+    assert fc.state == State.LISTENING
+
+
+def test_blip_after_commit_only_ducks_the_reply_briefly():
+    fc = FloorController()
+    run(fc, VadStart(1.0), Transcript(1.2, 1, "so"), VadStop(1.5), SmartTurn(1.6, done=True),
+        VadStart(1.8), VadStop(1.9), SmartTurn(2.0, done=True))
+    assert fc.handle(ReplyStarted(2.5, 8, 3, False)) == [Duck()]
+    assert fc.handle(Tick(3.0)) == []
+    assert fc.handle(Tick(3.35)) == [Unduck()]
+    assert fc.state == State.ASSISTANT_SPEAKING
+    fc.handle(ReplyFinished(5.0, 8))
+    assert fc.state == State.LISTENING
+    acts = run(fc, VadStart(6.0), Transcript(6.2, 2, "next"), VadStop(6.5),
+               SmartTurn(6.6, done=True), ReplyStarted(7.0, 9, 3, False))
+    assert acts == [StartDraft(2, "next"), CommitTurn(2, "next")]
+    assert fc.state == State.ASSISTANT_SPEAKING
