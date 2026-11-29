@@ -125,7 +125,7 @@ class FloorController:
         self._text = text
         actions: list[Action] = []
         redraft = self._state is State.USER_PAUSED and bool(text.strip())
-        if self._draft_rev is not None or redraft:
+        if self._draft_rev is not None or (redraft and not self._turn_done):
             self._draft_rev = None
             actions.append(DiscardDraftsOlderThan(rev_id))
         if self._state is State.ASSISTANT_DUCKED:
@@ -133,7 +133,7 @@ class FloorController:
         elif self._reviewing and text.strip() and not self._is_backchannel():
             actions += self._cancel_reply()
         elif redraft:
-            actions += self._start_draft()
+            actions += self._end_turn() if self._turn_done else self._start_draft()
         return actions
 
     def _smart_turn(self, done: bool) -> list[Action]:
@@ -142,18 +142,21 @@ class FloorController:
             self._turn_done = done
         if self._state is not State.USER_PAUSED:
             return []
+        self._turn_done = done
         if not done:
             return [PlayCue("backchannel")] if "backchannel" in self._config.cues_enabled else []
         return self._end_turn()
 
     def _end_turn(self) -> list[Action]:
-        actions: list[Action] = []
-        if self._text.strip():
-            actions.append(CommitTurn(self._rev, self._text))
+        if not self._text.strip():
+            self._turn_done = True  # commit when the transcript arrives
+            return []
+        commit = CommitTurn(self._rev, self._text)
         self._state = State.LISTENING
         self._text = ""
+        self._turn_done = False
         self._draft_rev = None  # a committed draft must never be discarded by later revisions
-        return actions
+        return [commit]
 
     def _start_draft(self) -> list[Action]:
         if not self._text.strip() or self._draft_rev == self._rev:

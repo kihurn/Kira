@@ -152,3 +152,39 @@ def test_late_final_while_paused_is_redrafted():
     acts = fc.handle(Transcript(1.3, 2, "so then"))
     assert acts == [DiscardDraftsOlderThan(2), StartDraft(2, "so then")]
     assert fc.handle(SmartTurn(1.4, done=True)) == [CommitTurn(2, "so then")]
+
+
+def test_turn_end_before_transcript_commits_when_text_arrives():
+    fc = FloorController()
+    assert run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True)) == []
+    assert fc.state == State.USER_PAUSED
+    assert fc.handle(Transcript(2.3, 1, "hello")) == [CommitTurn(1, "hello")]
+    assert fc.state == State.LISTENING
+
+
+def test_pending_turn_end_is_cleared_by_vad_start():
+    fc = FloorController()
+    acts = run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True), VadStart(2.2),
+               VadStop(2.5), Transcript(2.7, 1, "hello"))
+    assert acts == [DiscardDraftsOlderThan(1), StartDraft(1, "hello")]
+
+
+def test_commit_does_not_leave_the_next_turn_pending():
+    fc = FloorController()
+    run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True), Transcript(2.3, 1, "hello"))
+    acts = run(fc, VadStart(3.0), VadStop(3.5), Transcript(3.7, 2, "again"))
+    assert acts == [DiscardDraftsOlderThan(2), StartDraft(2, "again")]
+
+
+def test_pending_turn_end_survives_a_blank_cancel_handover():
+    fc = speaking()
+    run(fc, VadStart(11.0), VadStop(11.1), SmartTurn(11.15, done=True), ReplyFinished(11.2, 7))
+    assert fc.state == State.USER_PAUSED
+    assert fc.handle(Transcript(11.4, 1, "stop")) == [CommitTurn(1, "stop")]
+
+
+def test_later_not_done_clears_pending_turn_end():
+    fc = FloorController()
+    acts = run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True),
+               SmartTurn(2.2, done=False), Transcript(2.3, 1, "hello"))
+    assert acts == [DiscardDraftsOlderThan(1), StartDraft(1, "hello")]
