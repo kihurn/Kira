@@ -167,6 +167,7 @@ class FloorController:
         if self._text.strip():
             return self._cancel_reply()
         if elapsed >= self._config.resume_timeout_s:
+            self._reviewing = self._vad_active  # slow STT may still deliver an interruption
             return self._resume()
         return []
 

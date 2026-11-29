@@ -106,3 +106,10 @@ def test_turn_end_is_forgotten_if_user_resumes_while_ducked():
     acts = run(fc, VadStart(11.0), VadStop(11.1), SmartTurn(11.12, done=True), VadStart(11.15),
                VadStop(11.2), Transcript(11.4, 1, "stop"))
     assert acts == [Duck(), CancelReply(7), StartDraft(1, "stop")]
+
+
+def test_late_words_after_timeout_resume_still_cancel_while_user_speaks():
+    fc = speaking()
+    assert run(fc, VadStart(11.0), Tick(11.85)) == [Duck(), Unduck()]
+    assert fc.handle(Transcript(12.0, 1, "wait I meant Friday")) == [CancelReply(7)]
+    assert fc.state == State.USER_SPEAKING
