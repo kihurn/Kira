@@ -4,6 +4,11 @@ from va_bakeoff.load import unload_all_models
 from va_bakeoff.vram import read_vram
 
 
+def pytest_configure(config):
+    # registered here too, so a test run from the repository root knows the marker
+    config.addinivalue_line("markers", "gpu: needs the real GPU and downloaded models")
+
+
 @pytest.fixture(scope="session")
 def clean_gpu():
     """Unload Ollama models so GPU tests start with the memory free."""

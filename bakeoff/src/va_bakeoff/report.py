@@ -14,6 +14,8 @@ GPU_TOTAL_MIB = 12282
 LICENCES = {
     "Kokoro-82M (TTS)": "Apache-2.0",
     "Chatterbox Turbo (TTS)": "MIT",
+    "VoxCPM1.5 (TTS, not in the listening test)": "Apache-2.0",
+    "XTTS-v2 (TTS)": "Coqui Public Model License, non-commercial use only",
     "faster-whisper large-v3-turbo (STT)": "MIT",
     "Expresso (reference voices, anchors)": "CC BY-NC 4.0, personal use only",
 }
@@ -29,16 +31,33 @@ class Decision:
     llm_model: str | None = None  # the LLM the chosen TTS result was measured with
 
 
+def live_gates(result: dict, settings: BakeoffSettings) -> dict[str, bool]:
+    """What a TTS run must meet to be usable live. The bench's own gates are the preferred ones."""
+    return {
+        "ttfa": result["ttfa_p50_s"] <= settings.live_ttfa_max_s,
+        "rtf": result["rtf_p95"] < settings.live_rtf_below,
+        "vram": result["gates"]["vram"],
+        "llm_on_gpu": result["gates"]["llm_on_gpu"],
+    }
+
+
+def _failed(gates: dict[str, bool]) -> list[str]:
+    return [name for name, ok in gates.items() if not ok]
+
+
 def _pick_tts(
-    tts_results: list[dict], blind_scores: dict[tuple[str, str], EntryScore], reasons: list[str]
+    tts_results: list[dict],
+    blind_scores: dict[tuple[str, str], EntryScore],
+    settings: BakeoffSettings,
+    reasons: list[str],
 ) -> tuple[dict | None, bool]:
-    # one result per entry: a passing run if any, else the one failing fewest gates.
+    # one result per entry: a live-viable run if any, else the one failing fewest live gates.
     # Among equals the first listed wins, so callers list the preferred (larger) LLM first.
     runs: dict[tuple[str, str], list[dict]] = {}
     for r in tts_results:
         runs.setdefault((r["adapter"], r["voice_entry"]), []).append(r)
     results = {
-        key: min(rs, key=lambda r: (not r["passed"], sum(not ok for ok in r["gates"].values())))
+        key: min(rs, key=lambda r: len(_failed(live_gates(r, settings))))
         for key, rs in runs.items()
     }
     if not blind_scores:
@@ -54,29 +73,28 @@ def _pick_tts(
         return (-blind.correct / blind.total, -blind.same_person_mean, results[key]["ttfa_p50_s"])
 
     candidates = sorted(blind_scores.keys() & results.keys(), key=rank)
-    passing = [k for k in candidates if results[k]["passed"] and blind_scores[k].passed]
-    if passing:
-        winner = passing[0]
-        blind = blind_scores[winner]
-        reasons.append(
-            f"TTS {winner[0]}/{winner[1]}: passes every gate with {results[winner]['llm_model']}; "
-            f"blind {blind.correct}/{blind.total}, "
-            f"same person {blind.same_person_mean:.2f}, TTFA p50 "
-            f"{results[winner]['ttfa_p50_s']:.3f} s."
-        )
-        return results[winner], complete
     if not candidates:
         return None, False
-    best = candidates[0]
-    failed = [gate for gate, ok in results[best]["gates"].items() if not ok]
-    if not blind_scores[best].passed:
-        failed.append("blind")
+    viable = [k for k in candidates if not _failed(live_gates(results[k], settings))]
+    passing = [k for k in viable if blind_scores[k].passed]
+    best = (passing or viable or candidates)[0]
+    result, blind = results[best], blind_scores[best]
+    name = f"{best[0]}/{best[1]} (with {result['llm_model']})"
+    if passing:
+        missed = _failed(result["gates"])
+        preferred = f"misses preferred: {', '.join(missed)}" if missed else "meets preferred gates"
+        reasons.append(
+            f"TTS {name}: blind-test winner among live-viable entries; blind "
+            f"{blind.correct}/{blind.total}, same person {blind.same_person_mean:.2f}, "
+            f"TTFA p50 {result['ttfa_p50_s']:.3f} s; {preferred}."
+        )
+        return result, complete
+    failed = _failed(live_gates(result, settings)) + ([] if blind.passed else ["blind"])
     reasons.append(
-        f"No TTS entry passed every gate. Best by blind score: {best[0]}/{best[1]} "
-        f"(with {results[best]['llm_model']}), which failed: {', '.join(failed)}. "
-        "This needs a decision."
+        f"No TTS entry is both live-viable and past the blind test. Best: {name}, "
+        f"which failed: {', '.join(failed)}. This needs a decision."
     )
-    return results[best], False
+    return result, False
 
 
 def evaluate(
@@ -87,7 +105,7 @@ def evaluate(
 ) -> Decision:
     """blind_scores is keyed by (adapter, voice entry), as the bench results are."""
     reasons: list[str] = []
-    tts, tts_ok = _pick_tts(tts_results, blind_scores, reasons)
+    tts, tts_ok = _pick_tts(tts_results, blind_scores, settings, reasons)
 
     stt, stt_ok = None, False
     if not stt_results:
@@ -149,9 +167,11 @@ def render(
         "## TTS speed and memory",
         "",
         (
-            f"Gates: TTFA p50 ≤ {settings.ttfa_max_s} s, RTF p95 ≤ {settings.rtf_max} while the LLM "
-            f"generates, peak GPU memory ≤ {settings.vram_limit_mib} MiB, LLM fully on the GPU. "
-            "A non-streaming adapter's TTFA is the time for the whole utterance."
+            f"Live-viable (decides): TTFA p50 ≤ {settings.live_ttfa_max_s} s, RTF p95 < "
+            f"{settings.live_rtf_below} while the LLM generates, peak GPU memory ≤ "
+            f"{settings.vram_limit_mib} MiB, LLM fully on the GPU. Preferred (information): TTFA "
+            f"p50 ≤ {settings.ttfa_max_s} s and RTF p95 ≤ {settings.rtf_max}. A non-streaming "
+            "adapter's TTFA is the time for the whole utterance."
         ),
         "",
     ]
@@ -166,7 +186,8 @@ def render(
             "RTF p50/p95",
             "Peak MiB",
             "Headroom MiB",
-            "Failed gates",
+            "Live-viable",
+            "Preferred gates failed",
             "STT also busy: TTFA / RTF p95",
         ],
         [
@@ -180,7 +201,12 @@ def render(
                 f"{r['rtf_p50']:.3f} / {r['rtf_p95']:.3f}",
                 r["peak_used_mib"],
                 settings.vram_limit_mib - r["peak_used_mib"],
-                ", ".join(g for g, ok in r["gates"].items() if not ok) or "none",
+                (
+                    "no: " + ", ".join(_failed(live_gates(r, settings)))
+                    if _failed(live_gates(r, settings))
+                    else "yes"
+                ),
+                ", ".join(_failed(r["gates"])) or "none",
                 f"{r['all_generating']['ttfa_p50_s']:.3f} / {r['all_generating']['rtf_p95']:.3f}",
             ]
             for r in tts_results
