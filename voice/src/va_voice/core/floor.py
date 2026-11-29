@@ -30,6 +30,7 @@ from va_voice.core.events import (
 class FloorConfig:
     duck_window_s: float = 0.3
     resume_timeout_s: float = 0.8
+    review_grace_s: float = 0.6  # STT finals land after VadStop
     backchannel_max_words: int = 3
     cues_enabled: frozenset[str] = frozenset()
 
@@ -42,6 +43,7 @@ class FloorController:
         self._text = ""
         self._draft_rev: int | None = None
         self._vad_active = False
+        self._stop_t = float("-inf")  # last VadStop
         # current reply
         self._reply_id: int | None = None
         self._n_phrases = 0
@@ -49,8 +51,8 @@ class FloorController:
         self._played = 0
         # current overlap
         self._onset = 0.0
-        self._turn_done = False  # Smart Turn said done before the overlap was classified
-        self._reviewing = False  # resumed on a backchannel, user still speaking
+        self._turn_done = False  # Smart Turn said done before the user got the floor
+        self._reviewing = False  # resumed, but later words may still cancel
 
     @property
     def state(self) -> State:
@@ -66,8 +68,9 @@ class FloorController:
                 self._vad_active = True
                 self._turn_done = False
                 return self._vad_start(t)
-            case VadStop():
+            case VadStop(t=t):
                 self._vad_active = False
+                self._stop_t = t
                 return self._vad_stop()
             case Transcript(t=t, rev_id=rev_id, text=text):
                 return self._transcript(t, rev_id, text)
@@ -75,6 +78,8 @@ class FloorController:
                 return self._smart_turn(done)
             case Tick(t=t) if self._state is State.ASSISTANT_DUCKED:
                 return self._classify_overlap(t)
+            case Tick(t=t) if self._reviewing:
+                self._expire_review(t)
             case UserNonSpeech() if self._state is State.ASSISTANT_DUCKED:
                 return self._resume()
             case ReplyStarted():
@@ -104,8 +109,7 @@ class FloorController:
         return []
 
     def _vad_stop(self) -> list[Action]:
-        if self._state is State.ASSISTANT_SPEAKING:
-            self._reviewing = False
+        if self._state is State.ASSISTANT_SPEAKING and not self._reviewing:
             self._text = ""  # a resumed overlap is never committed
         if self._state is not State.USER_SPEAKING:
             return []
@@ -115,7 +119,10 @@ class FloorController:
     def _transcript(self, t: float, rev_id: int, text: str) -> list[Action]:
         if rev_id <= self._rev:
             return []
-        self._rev, self._text = rev_id, text
+        self._rev = rev_id
+        if self._reviewing and self._expire_review(t):
+            return []
+        self._text = text
         actions: list[Action] = []
         if self._draft_rev is not None:
             self._draft_rev = None
@@ -127,7 +134,8 @@ class FloorController:
         return actions
 
     def _smart_turn(self, done: bool) -> list[Action]:
-        if self._state is State.ASSISTANT_DUCKED and not self._vad_active:
+        overlap_open = self._state is State.ASSISTANT_DUCKED or self._reviewing
+        if overlap_open and not self._vad_active:
             self._turn_done = done
         if self._state is not State.USER_PAUSED:
             return []
@@ -159,17 +167,27 @@ class FloorController:
             return []
         answer_position = self._ends_with_question and self._played >= self._n_phrases - 1
         if self._is_backchannel() and not answer_position:
-            if self._vad_active:
-                self._reviewing = True
-            else:
+            self._reviewing = self._review_open(t)
+            if not self._reviewing:
                 self._text = ""
             return self._resume()
         if self._text.strip():
             return self._cancel_reply()
         if elapsed >= self._config.resume_timeout_s:
-            self._reviewing = self._vad_active  # slow STT may still deliver an interruption
+            self._reviewing = self._review_open(t)  # slow STT may still deliver words
             return self._resume()
         return []
+
+    def _review_open(self, t: float) -> bool:
+        return self._vad_active or t < self._stop_t + self._config.review_grace_s
+
+    def _expire_review(self, t: float) -> bool:
+        if self._review_open(t):
+            return False
+        self._reviewing = False
+        self._turn_done = False
+        self._text = ""
+        return True
 
     def _resume(self) -> list[Action]:
         self._state = State.ASSISTANT_SPEAKING

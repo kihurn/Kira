@@ -44,11 +44,13 @@ def test_backchannel_that_turns_substantive_cancels_later():
     assert acts == [CancelReply(7)] and fc.state == State.USER_SPEAKING
     assert fc.latest_text == "yeah but no, Friday"
 
-def test_backchannel_review_ends_on_vad_stop():
+def test_backchannel_review_ends_after_grace_window():
     fc = FloorController(); speaking(fc)
     fc.handle(VadStart(11.0)); fc.handle(Transcript(11.35, 1, "yeah"))
     assert fc.handle(VadStop(11.6)) == [] and fc.state == State.ASSISTANT_SPEAKING
-    assert fc.handle(Transcript(11.7, 2, "yeah")) == []
+    assert fc.handle(Transcript(11.9, 2, "yeah")) == []
+    assert fc.handle(Transcript(12.5, 3, "yeah but no")) == []
+    assert fc.state == State.ASSISTANT_SPEAKING and fc.latest_text == ""
 
 def test_reply_finished_while_ducked_not_stuck():
     fc = FloorController(); speaking(fc)

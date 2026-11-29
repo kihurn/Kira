@@ -44,16 +44,46 @@ def test_turn_end_heard_while_ducked_commits_on_cancel():
     assert fc.state == State.LISTENING
 
 
-def test_backchannel_that_already_stopped_is_not_reviewed():
+def test_late_final_inside_grace_window_cancels():
     fc = speaking()
     run(fc, VadStart(11.0), VadStop(11.2), Transcript(11.35, 1, "yeah"))
     assert fc.state == State.ASSISTANT_SPEAKING
-    assert fc.handle(Transcript(11.9, 2, "yeah but no")) == []
-    assert fc.latest_text == "yeah but no"
+    acts = fc.handle(Transcript(11.5, 2, "yeah but no"))
+    assert acts == [CancelReply(7), StartDraft(2, "yeah but no")]
+    assert fc.state == State.USER_PAUSED
+
+
+def test_late_final_after_grace_window_is_ignored():
+    fc = speaking()
+    run(fc, VadStart(11.0), VadStop(11.2), Transcript(11.35, 1, "yeah"))
+    assert fc.handle(Transcript(12.1, 2, "yeah but no")) == []
+    assert fc.latest_text == ""
     # and that late text never becomes part of the next turn
-    acts = run(fc, ReplyFinished(12.0, 7), VadStart(13.0), VadStop(13.5),
+    acts = run(fc, ReplyFinished(12.2, 7), VadStart(13.0), VadStop(13.5),
                SmartTurn(13.6, done=True))
     assert acts == []
+
+
+def test_tick_closes_the_grace_window():
+    fc = speaking()
+    run(fc, VadStart(11.0), Transcript(11.35, 1, "yeah"), VadStop(11.4), Tick(11.7))
+    assert fc.latest_text == "yeah"
+    fc.handle(Tick(12.3))
+    assert fc.latest_text == ""
+
+
+def test_timeout_resume_after_stop_is_reviewed_during_grace():
+    fc = speaking()
+    run(fc, VadStart(11.0), VadStop(11.6), Tick(11.85))
+    assert fc.handle(Transcript(11.95, 1, "stop")) == [CancelReply(7), StartDraft(1, "stop")]
+
+
+def test_turn_end_during_grace_window_commits_on_cancel():
+    fc = speaking()
+    acts = run(fc, VadStart(11.0), Transcript(11.35, 1, "yeah"), VadStop(11.6),
+               SmartTurn(11.65, done=True), Transcript(11.9, 2, "yeah but no"))
+    assert acts == [Duck(), Unduck(), CancelReply(7), CommitTurn(2, "yeah but no")]
+    assert fc.state == State.LISTENING
 
 
 def test_reply_ends_during_review_user_keeps_the_floor():
