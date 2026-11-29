@@ -192,21 +192,43 @@ def test_later_not_done_clears_pending_turn_end():
     assert acts == [DiscardDraftsOlderThan(1), StartDraft(1, "hello")]
 
 
-def talking_over_a_new_reply():
+def mid_turn():
+    """A committed turn, then the user starts another one before its reply arrives."""
     fc = FloorController()
     run(fc, VadStart(1.0), Transcript(1.2, 1, "so"), VadStop(1.5), SmartTurn(1.6, done=True),
         VadStart(2.0), Transcript(2.3, 2, "and also one more thing"))
     return fc
 
 
-def test_reply_starting_over_the_user_ducks_and_is_cancelled():
-    fc = talking_over_a_new_reply()
-    assert fc.handle(ReplyStarted(2.4, 8, 3, False)) == [Duck()]
-    assert fc.state == State.ASSISTANT_DUCKED
-    assert fc.handle(Tick(2.6)) == []
-    assert fc.handle(Tick(2.75)) == [CancelReply(8)]
+def test_reply_starting_while_user_paused_with_text_is_cancelled():
+    fc = mid_turn()
+    fc.handle(VadStop(2.35))
+    assert fc.handle(ReplyStarted(2.4, 8, 3, False)) == [CancelReply(8)]
+    assert fc.state == State.USER_PAUSED
+    assert fc.latest_text == "and also one more thing"
+    acts = run(fc, PhrasePlayed(2.5, 8, 2), ReplyFinished(2.6, 8), SmartTurn(2.7, done=True))
+    assert acts == [CommitTurn(2, "and also one more thing")]
+
+
+def test_reply_starting_while_user_speaks_with_text_is_cancelled():
+    fc = mid_turn()
+    assert fc.handle(ReplyStarted(2.4, 8, 3, False)) == [CancelReply(8)]
     assert fc.state == State.USER_SPEAKING
     assert fc.latest_text == "and also one more thing"
+    assert fc.handle(ReplyFinished(2.5, 8)) == []
+    assert fc.handle(VadStop(3.0)) == [StartDraft(2, "and also one more thing")]
+
+
+@pytest.mark.parametrize("text", [None, "..."])
+def test_reply_starting_while_user_speaks_without_words_ducks_and_classifies(text):
+    fc = FloorController()
+    fc.handle(VadStart(2.0))
+    if text:
+        fc.handle(Transcript(2.2, 1, text))
+    assert fc.handle(ReplyStarted(2.4, 8, 3, False)) == [Duck()]
+    assert fc.state == State.ASSISTANT_DUCKED
+    assert fc.handle(Transcript(2.75, 2, "hang on")) == [CancelReply(8)]
+    assert fc.state == State.USER_SPEAKING
 
 
 def test_reply_starting_while_ducked_keeps_duck_and_resets_onset():
