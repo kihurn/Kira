@@ -3,7 +3,14 @@ import pytest
 import soundfile as sf
 
 from va_bakeoff.stt.bench import bench
-from va_bakeoff.stt.record import Sentence, input_rate, load_sentences, record_all
+from va_bakeoff.stt.record import (
+    SENTENCE_FILE,
+    Sentence,
+    input_rate,
+    load_sentences,
+    record_all,
+    sentence_file,
+)
 
 SENTENCES = [
     Sentence("I live in Cheras.", ["Cheras"]),
@@ -71,7 +78,7 @@ def test_record_all_retries_a_silent_take(tmp_path):
 def test_sentence_file_names_appear_in_their_sentences():
     from va_bakeoff.stt.metrics import tokens
 
-    sentences = load_sentences()
+    sentences = load_sentences(SENTENCE_FILE)
 
     assert len(sentences) >= 30
     for sentence in sentences:
@@ -104,3 +111,12 @@ def test_input_rate_falls_back_to_the_device_rate():
 
     assert input_rate(Refuses16k(), 23) == 44100
     assert input_rate(Accepts(), 1) == 16000
+
+
+def test_a_local_sentence_file_replaces_the_seeded_one(tmp_path):
+    local = tmp_path / "stt_sentences.yaml"
+    assert sentence_file(local) == SENTENCE_FILE
+
+    local.write_text('- {text: "Hi Sam.", names: [Sam]}', encoding="utf-8")
+
+    assert sentence_file(local) == local

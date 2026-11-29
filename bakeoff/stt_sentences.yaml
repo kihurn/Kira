@@ -1,5 +1,5 @@
-# Read aloud for the STT bake-off. Edit freely: change the example names to places and people
-# you really talk about. Every entry in `names` must appear in its sentence, spelled the same.
+# Read aloud for the STT bake-off. Do not put your own names in this file: it is public. Copy it
+# to bakeoff/data/stt_sentences.yaml (git-ignored) and change the names there. Every entry in `names` must appear in its sentence, spelled the same.
 - {text: "I'm picking up dinner near Jalan Jasmin tonight.", names: ["Jalan Jasmin"]}
 - {text: "Traffic into Cheras was terrible this morning.", names: ["Cheras"]}
 - {text: "Can we meet in Subang after lunch?", names: ["Subang"]}

@@ -21,7 +21,16 @@ class Sentence:
     names: list[str]
 
 
-def load_sentences(path: Path = SENTENCE_FILE) -> list[Sentence]:
+# the user's own names go here: bakeoff/data/ is git-ignored and the repository is public
+LOCAL_SENTENCE_FILE = SENTENCE_FILE.parent / "data" / "stt_sentences.yaml"
+
+
+def sentence_file(local: Path = LOCAL_SENTENCE_FILE) -> Path:
+    return local if local.is_file() else SENTENCE_FILE
+
+
+def load_sentences(path: Path | None = None) -> list[Sentence]:
+    path = path or sentence_file()
     return [Sentence(**item) for item in yaml.safe_load(path.read_text(encoding="utf-8"))]
 
 
@@ -87,6 +96,7 @@ def main() -> None:
         print(sounddevice.query_devices())
         return
     print("Microphone:", sounddevice.query_devices(args.device, "input")["name"])
+    print("Sentences:", sentence_file())
     out = BakeoffSettings(llm_model="unused").out_dir / "stt"
     rate = input_rate(sounddevice, args.device)
     record_all(load_sentences(), out, microphone(args.device, rate), input, rate)
