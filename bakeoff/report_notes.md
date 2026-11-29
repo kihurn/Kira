@@ -1,4 +1,4 @@
-Measured 2026-11-29 on the desktop (RTX 4070 SUPER, driver 617.14). Preliminary: the listening
+Measured 2026-11-29 and 2026-11-30 on the desktop (RTX 4070 SUPER, driver 617.14). Preliminary: the listening
 test and the STT recordings are not done.
 
 **Runs and gates**
@@ -10,9 +10,8 @@ test and the STT recordings are not done.
   and RTF 0.5 are reported as preferred.
 - TTFA and RTF are gated on the pass with the LLM generating and STT loaded but idle. The "STT
   also busy" columns are information only: STT and TTS run together only during barge-in. The
-  memory gate still uses the highest peak of both passes. No decisive verdict depends on that:
-  the only deciding run over the limit (VoxCPM ex02, 8b) peaked higher with STT idle (11,607 MiB
-  against 11,599). The JSON does not keep the idle-pass peak separately.
+  memory gate still uses the highest peak of both passes. The JSON does not keep the idle-pass
+  peak separately (see XTTS-v2 below for the one case where that may matter).
 - Not gating, listed for comparison: `tmpref/` (Kokoro-made reference clip) and `vox_steps10/`
   (VoxCPM at 10 diffusion steps).
 
@@ -38,15 +37,28 @@ test and the STT recordings are not done.
   use. The other 8b VoxCPM runs peaked above the memory limit.
 - `torch.compile` (the library's `optimize=True`) was left off: no C++ compiler on this machine.
 
+**XTTS-v2** (coqui-tts 0.28.0, streaming)
+
+- Licence: Coqui Public Model License 1.0.0, non-commercial use only, covering the model
+  and its output (so the listening clips too). Accepted by the user on 2026-11-30 for
+  personal, non-commercial use. Terms: https://tts-hub.github.io/cpml/LICENSE.txt
+- coqui-tts downloads the weights (about 2.1 GB) from `tts-hub/XTTS-v2`, a copy based on
+  `coqui/XTTS-v2`. Its model.pth differs from the original by 265 bytes.
+- Live-viable with the 4b LLM for both voices.
+- With the 8b LLM it is over the memory limit by 6 MiB (ex02) and 112 MiB (ex04). The
+  recorded peak spans both passes and the STT-busy pass reached it, so the JSON cannot show
+  whether the STT-idle pass was over. For ex02 the choice between 8b and 4b may depend on
+  this; its viability does not.
+- With STT also busy, first audio takes about 3 s and RTF p95 is about 3.5 to 4.
+- In a transcription check of all 51 listening clips, one XTTS ex04 clip came out garbled
+  ("timer duration" heard as "timeration"). It was left in, as the model produced it.
+
 **Candidates skipped, because they need other pins** (torch 2.6.0, transformers 5.2.0, numpy < 2)
 
 - qwen-tts (official Qwen3-TTS): transformers==4.57.3. qwen3-tts-streaming: transformers < 5.
   faster-qwen3-tts: transformers >= 5.15.1.
 - chatterbox-streaming fork: transformers==4.46.3, and it installs the same `chatterbox` module.
 - pocket-tts: numpy >= 2. neutts: numpy >= 2.2 and torch >= 2.8.
-- XTTS-v2 (coqui-tts 0.28.0) fits the pins and has an adapter. Its weights are under the
-  Coqui Public Model License; they are not downloaded and it is not benched until the user
-  accepts that licence.
 - Adding VoxCPM moved one indirect package back (fsspec 2026.9.0 to 2025.3.0).
 
 **Other**

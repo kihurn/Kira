@@ -15,7 +15,7 @@ LICENCES = {
     "Kokoro-82M (TTS)": "Apache-2.0",
     "Chatterbox Turbo (TTS)": "MIT",
     "VoxCPM1.5 (TTS, not in the listening test)": "Apache-2.0",
-    "XTTS-v2 (TTS)": "Coqui Public Model License, non-commercial use only",
+    "XTTS-v2 (TTS)": "Coqui Public Model License, non-commercial; accepted 2026-11-30",
     "faster-whisper large-v3-turbo (STT)": "MIT",
     "Expresso (reference voices, anchors)": "CC BY-NC 4.0, personal use only",
 }
