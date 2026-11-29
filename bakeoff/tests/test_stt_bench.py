@@ -1,0 +1,80 @@
+import numpy as np
+import pytest
+import soundfile as sf
+
+from va_bakeoff.stt.bench import bench
+from va_bakeoff.stt.record import Sentence, load_sentences, record_all
+
+SENTENCES = [
+    Sentence("I live in Cheras.", ["Cheras"]),
+    Sentence("Drive to Subang now.", ["Subang"]),
+]
+
+
+class FakeSTT:
+    name = "fake"
+
+    def __init__(self):
+        self.calls = []
+
+    def load(self): ...
+
+    def transcribe(self, wav, hints):
+        info = sf.info(wav)
+        self.calls.append((info.frames / info.samplerate, hints))
+        text = "i live in cheras" if wav.stem.startswith("1") else "drive to super now"
+        return text, 0.1 * len(self.calls)
+
+
+def test_bench_scores_recordings_and_times_three_second_clips(tmp_path):
+    for n, seconds in [(1, 5.0), (2, 1.0)]:
+        sf.write(tmp_path / f"{n}.wav", np.zeros(int(seconds * 16000)), 16000)
+    adapter = FakeSTT()
+
+    result = bench(adapter, SENTENCES, tmp_path)
+
+    assert result["name_error_rate"] == 0.5
+    assert result["wer"] == pytest.approx(1 / 8)
+    # warm-up, then for each sentence the whole clip and a 3 s clip
+    assert [round(s, 1) for s, _ in adapter.calls] == [3.0, 5.0, 3.0, 1.0, 3.0]
+    assert result["latency_p50_3s_s"] == pytest.approx(0.4)
+    assert adapter.calls[1][1] == ["Cheras", "Subang"]
+
+
+def test_bench_names_missing_recordings(tmp_path):
+    with pytest.raises(FileNotFoundError, match="1, 2"):
+        bench(FakeSTT(), SENTENCES, tmp_path)
+
+
+def test_record_all_resumes(tmp_path):
+    sf.write(tmp_path / "1.wav", np.zeros(100), 16000)
+    prompts = []
+
+    def record():
+        return np.full(16000, 0.1, dtype=np.float32)
+
+    record_all(SENTENCES, tmp_path, record, prompts.append)
+
+    assert len(prompts) == 1 and "Subang" in prompts[0]
+    assert sf.info(tmp_path / "1.wav").frames == 100
+    assert sf.info(tmp_path / "2.wav").frames == 16000
+
+
+def test_record_all_retries_a_silent_take(tmp_path):
+    takes = iter([np.zeros(16000, dtype=np.float32), np.full(16000, 0.1, dtype=np.float32)])
+
+    record_all(SENTENCES[:1], tmp_path, lambda: next(takes), lambda prompt: "")
+
+    assert sf.read(tmp_path / "1.wav")[0].max() > 0.05
+
+
+def test_sentence_file_names_appear_in_their_sentences():
+    from va_bakeoff.stt.metrics import tokens
+
+    sentences = load_sentences()
+
+    assert len(sentences) >= 30
+    for sentence in sentences:
+        assert sentence.names, sentence.text
+        for name in sentence.names:
+            assert " ".join(tokens(name)) in " ".join(tokens(sentence.text))

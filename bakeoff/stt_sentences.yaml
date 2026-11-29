@@ -1,0 +1,32 @@
+# Read aloud for the STT bake-off. Edit freely: change the example names to places and people
+# you really talk about. Every entry in `names` must appear in its sentence, spelled the same.
+- {text: "I'm picking up dinner near Jalan Jasmin tonight.", names: ["Jalan Jasmin"]}
+- {text: "Traffic into Cheras was terrible this morning.", names: ["Cheras"]}
+- {text: "Can we meet in Subang after lunch?", names: ["Subang"]}
+- {text: "My cousin just moved from Cheras to Petaling Jaya.", names: ["Cheras", "Petaling Jaya"]}
+- {text: "Is there good nasi lemak around Bangsar?", names: ["Bangsar"]}
+- {text: "We walked around Bukit Bintang until midnight.", names: ["Bukit Bintang"]}
+- {text: "Remind me to call Aisyah about the weekend.", names: ["Aisyah"]}
+- {text: "Wei Jie said the meeting moved to Friday.", names: ["Wei Jie"]}
+- {text: "The clinic in Ampang closes at six.", names: ["Ampang"]}
+- {text: "I need to drop a parcel off in Puchong.", names: ["Puchong"]}
+- {text: "How long is the drive from Subang to Kajang?", names: ["Subang", "Kajang"]}
+- {text: "Priya wants to try the new cafe in Damansara.", names: ["Priya", "Damansara"]}
+- {text: "Parking at Mid Valley is always full.", names: ["Mid Valley"]}
+- {text: "Let's take the train to KL Sentral.", names: ["KL Sentral"]}
+- {text: "There's a night market on Jalan Alor.", names: ["Jalan Alor"]}
+- {text: "Hafiz is coming over from Shah Alam.", names: ["Hafiz", "Shah Alam"]}
+- {text: "I left my jacket at the office in Cyberjaya.", names: ["Cyberjaya"]}
+- {text: "Did Mei Ling reply about the tickets?", names: ["Mei Ling"]}
+- {text: "The mamak stall near Taman Connaught is still open.", names: ["Taman Connaught"]}
+- {text: "We might drive up to Genting on Sunday.", names: ["Genting"]}
+- {text: "Book a table somewhere in Mont Kiara.", names: ["Mont Kiara"]}
+- {text: "Arjun's flight lands in Penang at nine.", names: ["Arjun", "Penang"]}
+- {text: "I grew up not far from Seri Kembangan.", names: ["Seri Kembangan"]}
+- {text: "The plumber from Klang is arriving tomorrow.", names: ["Klang"]}
+- {text: "Nurul recommended a dentist in Setapak.", names: ["Nurul", "Setapak"]}
+- {text: "Is the roadwork on Jalan Jasmin finished yet?", names: ["Jalan Jasmin"]}
+- {text: "Grab some roti canai on the way through Sri Petaling.", names: ["Sri Petaling"]}
+- {text: "Kelvin thinks we should avoid the Sunway exit.", names: ["Kelvin", "Sunway"]}
+- {text: "My parents are visiting Ipoh next month.", names: ["Ipoh"]}
+- {text: "Send Siti the address in Wangsa Maju.", names: ["Siti", "Wangsa Maju"]}
