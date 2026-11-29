@@ -5,13 +5,13 @@ from va_bakeoff.report import evaluate, render
 SETTINGS = BakeoffSettings(llm_model="m:8b")
 
 
-def tts(adapter="cb", entry="ex02", ttfa=0.3, failed=()):
+def tts(adapter="cb", entry="ex02", ttfa=0.3, failed=(), llm="m:8b"):
     gates = {g: g not in failed for g in ("ttfa", "rtf", "vram", "llm_on_gpu")}
     return {
         "adapter": adapter,
         "voice_entry": entry,
         "streaming": False,
-        "llm_model": "m:8b",
+        "llm_model": llm,
         "llm_tokens_per_s": 40.0,
         "ttfa_p50_s": ttfa,
         "ttfa_p95_s": ttfa,
@@ -114,3 +114,37 @@ def test_report_marks_missing_parts_and_shows_headroom():
     assert "1264" in text  # 11264 limit - 10000 peak
     assert "Apache-2.0" in text and "CC BY-NC 4.0" in text
     assert "a finding" in text
+
+
+def test_decision_may_use_the_smaller_llm():
+    decision = evaluate(
+        [tts(llm="m:8b", failed=("vram",)), tts(llm="m:4b")],
+        {("cb", "ex02"): blind()},
+        [stt()],
+        SETTINGS,
+    )
+
+    assert decision.all_gates_passed and decision.llm_model == "m:4b"
+    assert "m:4b" in " ".join(decision.reasons)
+
+
+def test_first_listed_llm_wins_when_both_pass():
+    decision = evaluate(
+        [tts(llm="m:8b", ttfa=0.4), tts(llm="m:4b", ttfa=0.1)],
+        {("cb", "ex02"): blind()},
+        [stt()],
+        SETTINGS,
+    )
+
+    assert decision.llm_model == "m:8b"
+
+
+def test_when_nothing_passes_the_run_with_fewer_failures_is_reported():
+    decision = evaluate(
+        [tts(llm="m:8b", failed=("ttfa", "vram")), tts(llm="m:4b", failed=("ttfa",))],
+        {("cb", "ex02"): blind()},
+        [stt()],
+        SETTINGS,
+    )
+
+    assert decision.llm_model == "m:4b" and not decision.all_gates_passed

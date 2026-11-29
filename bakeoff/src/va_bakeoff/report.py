@@ -26,12 +26,21 @@ class Decision:
     stt_adapter: str | None
     reasons: list[str]
     all_gates_passed: bool
+    llm_model: str | None = None  # the LLM the chosen TTS result was measured with
 
 
 def _pick_tts(
     tts_results: list[dict], blind_scores: dict[tuple[str, str], EntryScore], reasons: list[str]
 ) -> tuple[dict | None, bool]:
-    results = {(r["adapter"], r["voice_entry"]): r for r in tts_results}
+    # one result per entry: a passing run if any, else the one failing fewest gates.
+    # Among equals the first listed wins, so callers list the preferred (larger) LLM first.
+    runs: dict[tuple[str, str], list[dict]] = {}
+    for r in tts_results:
+        runs.setdefault((r["adapter"], r["voice_entry"]), []).append(r)
+    results = {
+        key: min(rs, key=lambda r: (not r["passed"], sum(not ok for ok in r["gates"].values())))
+        for key, rs in runs.items()
+    }
     if not blind_scores:
         reasons.append("TTS not decided: the blind test has not been scored.")
         return None, False
@@ -50,7 +59,8 @@ def _pick_tts(
         winner = passing[0]
         blind = blind_scores[winner]
         reasons.append(
-            f"TTS {winner[0]}/{winner[1]}: passes every gate; blind {blind.correct}/{blind.total}, "
+            f"TTS {winner[0]}/{winner[1]}: passes every gate with {results[winner]['llm_model']}; "
+            f"blind {blind.correct}/{blind.total}, "
             f"same person {blind.same_person_mean:.2f}, TTFA p50 "
             f"{results[winner]['ttfa_p50_s']:.3f} s."
         )
@@ -62,8 +72,9 @@ def _pick_tts(
     if not blind_scores[best].passed:
         failed.append("blind")
     reasons.append(
-        f"No TTS entry passed every gate. Best by blind score: {best[0]}/{best[1]}, "
-        f"which failed: {', '.join(failed)}. This needs a decision."
+        f"No TTS entry passed every gate. Best by blind score: {best[0]}/{best[1]} "
+        f"(with {results[best]['llm_model']}), which failed: {', '.join(failed)}. "
+        "This needs a decision."
     )
     return results[best], False
 
@@ -100,6 +111,7 @@ def evaluate(
         stt["adapter"] if stt else None,
         reasons,
         tts_ok and stt_ok,
+        tts["llm_model"] if tts else None,
     )
 
 
@@ -120,11 +132,12 @@ def render(
     done = blind_scores and stt_results
     lines = ["# M1 bake-off report" + ("" if done else " (PRELIMINARY)"), "", "## Decision", ""]
     lines += _table(
-        ["TTS", "Voice entry", "STT", "All gates passed"],
+        ["TTS", "Voice entry", "LLM", "STT", "All gates passed"],
         [
             [
                 decision.tts_adapter or "not decided",
                 decision.voice_entry or "not decided",
+                decision.llm_model or "not decided",
                 decision.stt_adapter or "not decided",
                 "yes" if decision.all_gates_passed else "no",
             ]
@@ -242,8 +255,8 @@ def main() -> None:
     args = parser.parse_args()
     settings = BakeoffSettings(llm_model="unused")
     out = settings.out_dir
-    # only the top level counts for the decision; subfolders hold comparison runs
-    decisive = _load(list(out.glob("tts_*.json")))
+    # runs with the 8B LLM first, then the 4B fallback; other subfolders are only listed
+    decisive = _load(list(out.glob("tts_*.json"))) + _load(list(out.glob("llm4b/tts_*.json")))
     every = _load(list(out.rglob("tts_*.json")))
     stt_results = _load(list(out.glob("stt_*.json")))
 
