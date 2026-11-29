@@ -14,7 +14,9 @@ def test_peak_tracks_max():
         return last[0], 12282 - last[0]
 
     with VramSampler(reader, poll_s=0.001) as sampler:
-        time.sleep(0.05)
+        deadline = time.monotonic() + 5
+        while sampler.peak_used_mib < 5000 and time.monotonic() < deadline:
+            time.sleep(0.001)
 
     assert sampler.start_used_mib == 1000
     assert sampler.start_free_mib == 11282
