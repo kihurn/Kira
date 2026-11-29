@@ -1,0 +1,26 @@
+# Blind listening test. Paths are relative to the repository root.
+# Run bakeoff/scripts/expresso_clips.py first: it cuts the voice clips and anchor clips, and
+# prints the sentences and anchors to paste here, so that real recordings say the same words.
+sentences:
+  - "Oh, you did."
+  - "That's not what I expected."
+  - "You really went all the way there."
+
+contexts:
+  good_news:
+    prompt_context: "Reacting to good news"
+    style: happy
+  corrected:
+    prompt_context: "Being corrected, a little sheepish"
+    style: sad
+  skeptical:
+    prompt_context: "Skeptical, not quite believing it"
+    style: confused
+
+# Kokoro has fixed voices and ignores styles; it is here as the baseline.
+entries:
+  - {id: chatterbox-ex02, adapter: chatterbox-turbo, voice_dir: bakeoff/voices/expresso_ex02}
+  - {id: chatterbox-ex04, adapter: chatterbox-turbo, voice_dir: bakeoff/voices/expresso_ex04}
+  - {id: kokoro-af_heart, adapter: kokoro, voice_dir: null}
+
+anchors: []
