@@ -261,7 +261,7 @@ def test_blank_transcript_never_commits():
 
 **Classifying the overlap:**
 - `answer_position` = `ends_with_question and played >= n_phrases - 1`.
-- If the overlap text is a backchannel **and not** `answer_position`: emit `Unduck()`, discard the overlap text (it must never be committed), → `ASSISTANT_SPEAKING`.
+- If the overlap text is a backchannel **and not** `answer_position`: emit `Unduck()`, → `ASSISTANT_SPEAKING`, and keep the overlap **under review** (spec 13). While under review, each newer `Transcript` re-classifies the overlap text: if it is no longer a backchannel and is non-blank ("yeah, but no"), emit `CancelReply(reply_id)` and → `USER_SPEAKING` with the full overlap text as the user's text. On `VadStop`, review ends and the overlap text is discarded (never committed).
 - Else, if the overlap text is non-blank: emit `CancelReply(reply_id)`, → `USER_SPEAKING`. The overlap text becomes the current user text, so the normal user-turn flow continues.
 - Else (blank), if `t - onset >= resume_timeout_s`: emit `Unduck()`, → `ASSISTANT_SPEAKING`.
 
@@ -305,6 +305,20 @@ def test_no_words_times_out_to_resume():
     fc.handle(VadStart(11.0))
     assert fc.handle(Tick(11.5)) == []
     assert fc.handle(Tick(11.85)) == [Unduck()]
+
+def test_backchannel_that_turns_substantive_cancels_later():
+    fc = FloorController(); speaking(fc)
+    acts = fc.handle(VadStart(11.0)) + fc.handle(Transcript(11.35, 1, "yeah"))
+    assert acts == [Duck(), Unduck()]
+    acts = fc.handle(Transcript(11.9, 2, "yeah but no, Friday"))
+    assert acts == [CancelReply(7)] and fc.state == State.USER_SPEAKING
+    assert fc.latest_text == "yeah but no, Friday"
+
+def test_backchannel_review_ends_on_vad_stop():
+    fc = FloorController(); speaking(fc)
+    fc.handle(VadStart(11.0)); fc.handle(Transcript(11.35, 1, "yeah"))
+    assert fc.handle(VadStop(11.6)) == [] and fc.state == State.ASSISTANT_SPEAKING
+    assert fc.handle(Transcript(11.7, 2, "yeah")) == []
 
 def test_reply_finished_while_ducked_not_stuck():
     fc = FloorController(); speaking(fc)

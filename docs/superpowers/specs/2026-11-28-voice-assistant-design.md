@@ -433,10 +433,11 @@ Everything else has automated gates.
 - The laptop (`kihurn@kihurn-hp`, Linux Mint) holds the real vault as the source of truth and serves REST and MCP for current and future agents.
 - The desktop gets a read/edit copy via Syncthing, in a new folder **outside OneDrive**. The existing empty OneDrive vault is not used.
 
-**Repositories (Claude's call; the user may override)**
-- The vault-hub becomes **its own repository**, `kira-hub`, because it serves other agents too, runs on another machine, and has its own deploy cycle. A smaller repo per concern also keeps each builder's context small.
-- `kira-hub` owns the hub API contract (`va_contracts.hub`), published as a small package inside that repo. The `Kira` repo depends on it as a git dependency, pinned to a tag. Session and metrics records (`session.py`, `metrics.py`) stay in the `Kira` repo, because only the voice side writes them. `SessionIngest` moves with the hub contract, because the hub's API accepts it.
-- Both repos live on GitHub as private repos. Commits and PRs carry no AI attribution lines. Pushing is automatic.
+**Repositories (user-decided; contract ownership is Claude's call)**
+- The vault-hub (M2) is **not built in this repo**. It is handed to the user's existing **V4ULT** project (`github.com/kihurn/V4ULT`, React + PocketBase today), whose own chat decides the stack and whether the hub lives inside V4ULT or beside it. The handoff prompt is `docs/handoffs/v4ult-hub.md`.
+- **The contract stays in this repo**: `contracts/src/va_contracts/hub.py` (M0) is the source of truth for routes, JSON shapes and auth. The hub, in whatever stack, must pass a contract test against it. Contract changes are proposed to the Kira project manager, never edited by the hub side.
+- The M2 plan stays as a reference for behaviour and gates (written for Python and FastAPI; the stack may change, the gates may not).
+- This repo is private on GitHub (`kihurn/Kira`). Commits and PRs carry no AI attribution lines. Pushing is automatic.
 
 **Build process (user-decided)**
 - Order: M0, then M1 (bake-off), with M2 and M3 built in parallel while M1 waits on the user's listening and recording sittings.
