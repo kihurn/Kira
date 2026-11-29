@@ -28,6 +28,8 @@ dependencies = [
 [project.scripts]
 va-vram-probe = "va_bakeoff.vram:main"
 va-tts-bench = "va_bakeoff.tts_bench:main"
+va-blind-generate = "va_bakeoff.blind.generate:main"
+va-blind-serve = "va_bakeoff.blind.server:main"
 
 [build-system]
 requires = ["hatchling"]

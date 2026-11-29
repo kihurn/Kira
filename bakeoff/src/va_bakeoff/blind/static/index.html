@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening test</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 2rem auto; padding: 0 1rem; }
+  fieldset { margin: 1rem 0; }
+  label { display: block; padding: .25rem 0; }
+  audio { width: 100%; }
+  button { font: inherit; padding: .4rem 1.2rem; margin-right: .5rem; }
+  #error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Listening test</h1>
+<p id="progress" role="status"></p>
+<form id="form" hidden>
+  <h2 id="clip"></h2>
+  <audio id="audio" controls autoplay></audio>
+  <fieldset id="contexts"><legend>Which situation is this said in?</legend></fieldset>
+  <fieldset id="same">
+    <legend>Same person as the previous clips of this voice? (1 = no, 5 = yes)</legend>
+  </fieldset>
+  <label><input type="checkbox" id="human"> Sounds like a real human</label>
+  <p><button type="button" id="back">Back</button><button type="submit">Save and next</button></p>
+</form>
+<p id="done" hidden>All clips are answered. You can close this page.
+  <button type="button" id="review">Review answers</button></p>
+<p id="error" role="alert"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+let state, index = 0;
+
+function radio(parent, name, value, text) {
+  const label = document.createElement("label");
+  const input = Object.assign(document.createElement("input"),
+    { type: "radio", name, value, required: true });
+  label.append(input, " " + text);
+  parent.append(label);
+}
+
+function firstOfVoice(i) {
+  return i === 0 || state.trials[i - 1][0] !== state.trials[i][0];
+}
+
+function show() {
+  const answered = Object.keys(state.responses).length;
+  $("progress").textContent = `${answered} of ${state.trials.length} answered`;
+  const finished = index >= state.trials.length;
+  $("form").hidden = finished;
+  $("done").hidden = !finished;
+  if (finished) return;
+  const id = state.trials[index];
+  const first = firstOfVoice(index);
+  $("form").reset();
+  $("clip").textContent = `Voice ${id[0]}, clip ${Number(id.slice(1))}` +
+    (first ? " (new voice)" : "");
+  $("audio").src = `/api/clip/${id}`;
+  $("same").hidden = first;
+  $("same").disabled = first;
+  $("back").disabled = index === 0;
+  const saved = state.responses[id];
+  if (saved) {
+    $("form").elements.context.value = saved.context;
+    if (saved.same_person) $("form").elements.same_person.value = saved.same_person;
+    $("human").checked = saved.human;
+  }
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const id = state.trials[index];
+  const fields = $("form").elements;
+  const answer = {
+    context: fields.context.value,
+    same_person: firstOfVoice(index) ? null : Number(fields.same_person.value),
+    human: $("human").checked,
+  };
+  try {
+    const response = await fetch("/api/response", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clip_id: id, ...answer }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    $("error").textContent = `Not saved (${error.message}). Is va-blind-serve still running?`;
+    return;
+  }
+  $("error").textContent = "";
+  state.responses[id] = answer;
+  index += 1;
+  show();
+});
+$("back").addEventListener("click", () => { index -= 1; show(); });
+$("review").addEventListener("click", () => { index = 0; show(); });
+
+(async () => {
+  state = await (await fetch("/api/state")).json();
+  for (const [name, text] of Object.entries(state.contexts)) {
+    radio($("contexts"), "context", name, text);
+  }
+  for (let n = 1; n <= 5; n++) radio($("same"), "same_person", n, String(n));
+  const next = state.trials.findIndex((id) => !(id in state.responses));
+  index = next === -1 ? state.trials.length : next;
+  show();
+})();
+</script>
+</body>
+</html>
