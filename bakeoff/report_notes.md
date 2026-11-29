@@ -7,7 +7,9 @@ test and the STT recordings are not done.
   passing 8b run is preferred, else a passing 4b run.
 - TTFA and RTF are gated on the pass with the LLM generating and STT loaded but idle. The "STT
   also busy" columns are information only: STT and TTS run together only during barge-in. The
-  memory gate still uses the highest peak of both passes.
+  memory gate still uses the highest peak of both passes. No decisive verdict depends on that:
+  the only deciding run over the limit (VoxCPM ex02, 8b) peaked higher with STT idle (11,607 MiB
+  against 11,599). The JSON does not keep the idle-pass peak separately.
 - Not gating, listed for comparison: `tmpref/` (Kokoro-made reference clip) and `vox_steps10/`
   (VoxCPM at 10 diffusion steps).
 
