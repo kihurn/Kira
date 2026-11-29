@@ -1,0 +1,57 @@
+import numpy as np
+import pytest
+import soundfile as sf
+
+from va_bakeoff.tts.chatterbox_adapter import ChatterboxTurboAdapter
+from va_bakeoff.tts.kokoro_adapter import KokoroAdapter
+
+pytestmark = pytest.mark.gpu
+
+PHRASE = "Oh, you did."
+
+
+def synthesize(adapter, text, voice_ref=None) -> np.ndarray:
+    chunks = list(adapter.synthesize_stream(text, voice_ref))
+    assert all(c.dtype == np.float32 and c.ndim == 1 for c in chunks)
+    return np.concatenate(chunks)
+
+
+def assert_speech(wav: np.ndarray, sample_rate: int) -> None:
+    assert np.abs(wav).max() > 1e-3
+    assert np.count_nonzero(np.abs(wav) > 1e-3) > 0.5 * sample_rate
+
+
+@pytest.fixture(scope="module")
+def kokoro(clean_gpu):
+    adapter = KokoroAdapter()
+    adapter.load()
+    yield adapter
+    adapter.unload()
+
+
+@pytest.fixture(scope="module")
+def chatterbox(clean_gpu):
+    adapter = ChatterboxTurboAdapter()
+    adapter.load()
+    yield adapter
+    adapter.unload()
+
+
+def test_kokoro_speaks(kokoro):
+    assert_speech(synthesize(kokoro, PHRASE), kokoro.sample_rate)
+
+
+def test_chatterbox_speaks_with_builtin_voice(chatterbox):
+    assert_speech(synthesize(chatterbox, PHRASE), chatterbox.sample_rate)
+
+
+def test_chatterbox_clones_from_voice_entry(chatterbox, kokoro, tmp_path):
+    reference = (
+        "This is a calm reference recording. I am reading a few plain sentences, slowly and "
+        "evenly, so that the cloned voice has enough material to copy. Thank you for listening."
+    )
+    sf.write(tmp_path / "ref.wav", synthesize(kokoro, reference), kokoro.sample_rate)
+
+    wav = synthesize(chatterbox, "[chuckle] " + PHRASE, tmp_path)
+
+    assert_speech(wav, chatterbox.sample_rate)
