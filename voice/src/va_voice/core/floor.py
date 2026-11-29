@@ -47,7 +47,6 @@ class FloorController:
         # current reply
         self._reply_id: int | None = None
         self._n_phrases = 0
-        self._ends_with_question = False
         self._played = 0
         # current overlap
         self._onset = 0.0
@@ -84,8 +83,10 @@ class FloorController:
                 return self._resume()
             case ReplyStarted():
                 return self._reply_started(event)
-            case PhrasePlayed(reply_id=reply_id, phrase_index=index) if reply_id == self._reply_id:
-                self._played = index + 1
+            case PhrasePlayed(t=t, reply_id=reply_id, phrase_index=index) if (
+                reply_id == self._reply_id
+            ):
+                return self._phrase_played(t, index)
             case ReplyFinished(reply_id=reply_id) if reply_id == self._reply_id:
                 return self._reply_finished()
         return []
@@ -93,7 +94,6 @@ class FloorController:
     def _reply_started(self, reply: ReplyStarted) -> list[Action]:
         self._reply_id = reply.reply_id
         self._n_phrases = reply.n_phrases
-        self._ends_with_question = reply.ends_with_question
         self._played = 0
         self._reviewing = False
         if self._state is State.ASSISTANT_DUCKED:
@@ -106,6 +106,12 @@ class FloorController:
             self._state = State.ASSISTANT_DUCKED
             return [Duck()]
         self._state = State.ASSISTANT_SPEAKING
+        return []
+
+    def _phrase_played(self, t: float, index: int) -> list[Action]:
+        self._played = index + 1
+        if self._reviewing and not self._expire_review(t) and self._review_cancels():
+            return self._cancel_reply()
         return []
 
     def _vad_start(self, t: float) -> list[Action]:
@@ -143,7 +149,7 @@ class FloorController:
             actions.append(DiscardDraftsOlderThan(rev_id))
         if self._state is State.ASSISTANT_DUCKED:
             actions += self._classify_overlap(t)
-        elif self._reviewing and text.strip() and not self._is_backchannel():
+        elif self._reviewing and self._review_cancels():
             actions += self._cancel_reply()
         elif redraft:
             actions += self._end_turn() if self._turn_done else self._start_draft()
@@ -184,8 +190,7 @@ class FloorController:
         elapsed = t - self._onset
         if elapsed < self._config.duck_window_s:
             return []
-        answer_position = self._ends_with_question and self._played >= self._n_phrases - 1
-        if self._is_backchannel() and not answer_position:
+        if self._is_backchannel() and not self._answer_position():
             self._reviewing = self._review_open(t)
             if not self._reviewing:
                 self._text = ""
@@ -196,6 +201,15 @@ class FloorController:
             self._reviewing = self._review_open(t)  # slow STT may still deliver words
             return self._resume()
         return []
+
+    def _answer_position(self) -> bool:
+        """On the last phrase, even "yeah" is an answer (spec 6.3)."""
+        return self._played >= self._n_phrases - 1
+
+    def _review_cancels(self) -> bool:
+        if not self._text.strip():
+            return False
+        return self._answer_position() or not self._is_backchannel()
 
     def _review_open(self, t: float) -> bool:
         return self._vad_active or t < self._stop_t + self._config.review_grace_s

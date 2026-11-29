@@ -214,3 +214,44 @@ def test_reply_starting_while_ducked_keeps_duck_and_resets_onset():
     assert fc.state == State.ASSISTANT_DUCKED
     assert fc.handle(Tick(11.9)) == []
     assert fc.handle(Tick(12.05)) == [Unduck()]
+
+
+def test_backchannel_on_last_phrase_of_a_statement_is_an_answer():
+    fc = speaking()
+    acts = run(fc, PhrasePlayed(10.5, 7, 1), VadStart(11.0), Transcript(11.4, 1, "yeah"))
+    assert acts == [Duck(), CancelReply(7)]
+
+
+def test_question_before_its_last_phrase_still_resumes():
+    fc = speaking(q=True)
+    acts = run(fc, PhrasePlayed(10.5, 7, 0), VadStart(11.0), Transcript(11.4, 1, "yeah"))
+    assert acts == [Duck(), Unduck()]
+
+
+def test_reviewed_backchannel_becomes_a_turn_at_the_last_phrase():
+    fc = speaking()
+    run(fc, VadStart(11.0), Transcript(11.35, 1, "yeah"))
+    assert fc.handle(PhrasePlayed(11.5, 7, 0)) == []
+    assert fc.handle(PhrasePlayed(11.9, 7, 1)) == [CancelReply(7)]
+    assert fc.state == State.USER_SPEAKING and fc.latest_text == "yeah"
+
+
+def test_reviewed_backchannel_in_grace_window_is_drafted_at_the_last_phrase():
+    fc = speaking()
+    run(fc, VadStart(11.0), Transcript(11.35, 1, "yeah"), VadStop(11.4))
+    assert fc.handle(PhrasePlayed(11.7, 7, 1)) == [CancelReply(7), StartDraft(1, "yeah")]
+    assert fc.state == State.USER_PAUSED
+
+
+def test_last_phrase_after_grace_window_does_nothing():
+    fc = speaking()
+    run(fc, VadStart(11.0), Transcript(11.35, 1, "yeah"), VadStop(11.4))
+    assert fc.handle(PhrasePlayed(12.5, 7, 1)) == []
+    assert fc.state == State.ASSISTANT_SPEAKING
+
+
+def test_late_backchannel_under_blank_review_at_last_phrase_cancels():
+    fc = speaking()
+    run(fc, VadStart(11.0), Tick(11.85))
+    assert fc.handle(PhrasePlayed(11.9, 7, 1)) == []
+    assert fc.handle(Transcript(12.0, 1, "yeah")) == [CancelReply(7)]
