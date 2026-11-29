@@ -188,3 +188,29 @@ def test_later_not_done_clears_pending_turn_end():
     acts = run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True),
                SmartTurn(2.2, done=False), Transcript(2.3, 1, "hello"))
     assert acts == [DiscardDraftsOlderThan(1), StartDraft(1, "hello")]
+
+
+def talking_over_a_new_reply():
+    fc = FloorController()
+    run(fc, VadStart(1.0), Transcript(1.2, 1, "so"), VadStop(1.5), SmartTurn(1.6, done=True),
+        VadStart(2.0), Transcript(2.3, 2, "and also one more thing"))
+    return fc
+
+
+def test_reply_starting_over_the_user_ducks_and_is_cancelled():
+    fc = talking_over_a_new_reply()
+    assert fc.handle(ReplyStarted(2.4, 8, 3, False)) == [Duck()]
+    assert fc.state == State.ASSISTANT_DUCKED
+    assert fc.handle(Tick(2.6)) == []
+    assert fc.handle(Tick(2.75)) == [CancelReply(8)]
+    assert fc.state == State.USER_SPEAKING
+    assert fc.latest_text == "and also one more thing"
+
+
+def test_reply_starting_while_ducked_keeps_duck_and_resets_onset():
+    fc = speaking()
+    fc.handle(VadStart(11.0))
+    assert fc.handle(ReplyStarted(11.2, 8, 3, False)) == []
+    assert fc.state == State.ASSISTANT_DUCKED
+    assert fc.handle(Tick(11.9)) == []
+    assert fc.handle(Tick(12.05)) == [Unduck()]

@@ -83,16 +83,29 @@ class FloorController:
             case UserNonSpeech() if self._state is State.ASSISTANT_DUCKED:
                 return self._resume()
             case ReplyStarted():
-                self._reply_id = event.reply_id
-                self._n_phrases = event.n_phrases
-                self._ends_with_question = event.ends_with_question
-                self._played = 0
-                self._reviewing = False
-                self._state = State.ASSISTANT_SPEAKING
+                return self._reply_started(event)
             case PhrasePlayed(reply_id=reply_id, phrase_index=index) if reply_id == self._reply_id:
                 self._played = index + 1
             case ReplyFinished(reply_id=reply_id) if reply_id == self._reply_id:
                 return self._reply_finished()
+        return []
+
+    def _reply_started(self, reply: ReplyStarted) -> list[Action]:
+        self._reply_id = reply.reply_id
+        self._n_phrases = reply.n_phrases
+        self._ends_with_question = reply.ends_with_question
+        self._played = 0
+        self._reviewing = False
+        if self._state is State.ASSISTANT_DUCKED:
+            self._onset = reply.t  # the client stays ducked
+            return []
+        if self._vad_active:
+            # Keep the text: it is the utterance the user is in the middle of.
+            self._onset = reply.t
+            self._turn_done = False
+            self._state = State.ASSISTANT_DUCKED
+            return [Duck()]
+        self._state = State.ASSISTANT_SPEAKING
         return []
 
     def _vad_start(self, t: float) -> list[Action]:
