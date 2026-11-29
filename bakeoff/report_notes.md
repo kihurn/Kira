@@ -5,6 +5,9 @@ test and the STT recordings are not done.
 
 - Top-level results use qwen3-vl:8b, `llm4b/` uses qwen3-vl:4b. Both count for the decision: a
   passing 8b run is preferred, else a passing 4b run.
+- An entry is live-viable with TTFA p50 up to 1.1 s, RTF p95 under 1.0 and memory within
+  the limit with at least one LLM size; the blind winner is picked among those. TTFA 0.5 s
+  and RTF 0.5 are reported as preferred.
 - TTFA and RTF are gated on the pass with the LLM generating and STT loaded but idle. The "STT
   also busy" columns are information only: STT and TTS run together only during barge-in. The
   memory gate still uses the highest peak of both passes. No decisive verdict depends on that:
@@ -25,9 +28,10 @@ test and the STT recordings are not done.
 
 **VoxCPM 2.0.3, model VoxCPM1.5** (streaming, Apache-2.0)
 
+- Left out of the listening test: not live-viable. Its rows stay for information.
 - First audio is within the gate, but it generates slower than playback while the LLM runs, so it
-  would stutter. This holds at 5 diffusion steps (the setting benched and used in the listening
-  test) and at the library default of 10.
+  would stutter. This holds at 5 diffusion steps (the setting benched)
+  and at the library default of 10.
 - With the LLM idle, one short sentence: RTF 1.90 at 10 steps and 0.52 at 5 when streaming, 0.96
   and 0.65 without streaming.
 - `expresso_ex04` with the 8b LLM at 5 steps has no result: nothing within 300 s, 11,756 MiB in
@@ -40,8 +44,9 @@ test and the STT recordings are not done.
   faster-qwen3-tts: transformers >= 5.15.1.
 - chatterbox-streaming fork: transformers==4.46.3, and it installs the same `chatterbox` module.
 - pocket-tts: numpy >= 2. neutts: numpy >= 2.2 and torch >= 2.8.
-- coqui-tts (XTTS-v2) fits the pins but was not added: its weights need the user to accept the
-  Coqui Public Model License.
+- XTTS-v2 (coqui-tts 0.28.0) fits the pins and has an adapter. Its weights are under the
+  Coqui Public Model License; they are not downloaded and it is not benched until the user
+  accepts that licence.
 - Adding VoxCPM moved one indirect package back (fsspec 2026.9.0 to 2025.3.0).
 
 **Other**
