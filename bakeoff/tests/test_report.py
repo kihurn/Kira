@@ -1,6 +1,6 @@
 from va_bakeoff.blind.score import EntryScore
 from va_bakeoff.config import BakeoffSettings
-from va_bakeoff.report import evaluate, render
+from va_bakeoff.report import evaluate, load_runs, render
 
 SETTINGS = BakeoffSettings(llm_model="m:8b")
 
@@ -148,3 +148,21 @@ def test_when_nothing_passes_the_run_with_fewer_failures_is_reported():
     )
 
     assert decision.llm_model == "m:4b" and not decision.all_gates_passed
+
+
+def test_load_runs_marks_which_folder_each_result_came_from(tmp_path):
+    (tmp_path / "llm4b").mkdir()
+    (tmp_path / "tts_a_e.json").write_text("{}")
+    (tmp_path / "llm4b" / "tts_a_e.json").write_text("{}")
+
+    runs = load_runs(tmp_path)
+
+    assert [r["run"] for r in runs] == ["main", "llm4b"]
+
+
+def test_report_shows_the_run_folder():
+    result = tts() | {"run": "vox_steps10"}
+
+    text = render(evaluate([tts()], {}, [], SETTINGS), [result], {}, None, [], SETTINGS)
+
+    assert text.count("vox_steps10") == 2  # speed table and memory table

@@ -157,6 +157,7 @@ def render(
     ]
     lines += _table(
         [
+            "Run",
             "Adapter",
             "Entry",
             "LLM",
@@ -170,6 +171,7 @@ def render(
         ],
         [
             [
+                r.get("run", "main"),
                 r["adapter"],
                 r["voice_entry"],
                 f"{r['llm_model']} ({r['llm_tokens_per_s']} tok/s)",
@@ -187,10 +189,11 @@ def render(
     lines += ["## Measured VRAM", ""]
     lines += [f"The card has {GPU_TOTAL_MIB} MiB. Headroom above is against the limit.", ""]
     lines += _table(
-        ["Run", "Clean used MiB", "STT + TTS resident MiB", "All three, peak MiB"],
+        ["Run folder", "Models", "Clean used MiB", "STT + TTS resident MiB", "All three, peak MiB"],
         [
             [
-                f"{r['adapter']} + {r['llm_model']}",
+                r.get("run", "main"),
+                f"{r['adapter']} {r['voice_entry']} + {r['llm_model']}",
                 r["vram"]["clean_used_mib"],
                 r["vram"]["stt_tts_resident_used_mib"],
                 r["peak_used_mib"],
@@ -243,8 +246,21 @@ def render(
     return "\n".join(lines)
 
 
+def _load_in_order(paths: list[Path]) -> list[dict]:
+    return [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+
+
 def _load(paths: list[Path]) -> list[dict]:
-    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(paths)]
+    return _load_in_order(sorted(paths))
+
+
+def load_runs(out: Path) -> list[dict]:
+    """Every TTS result under out/, top level first, each tagged with the folder it is in."""
+    paths = sorted(out.rglob("tts_*.json"), key=lambda p: (p.parent != out, p))
+    return [
+        result | {"run": "main" if path.parent == out else path.parent.name}
+        for path, result in zip(paths, _load_in_order(paths), strict=True)
+    ]
 
 
 def main() -> None:
@@ -257,7 +273,7 @@ def main() -> None:
     out = settings.out_dir
     # runs with the 8B LLM first, then the 4B fallback; other subfolders are only listed
     decisive = _load(list(out.glob("tts_*.json"))) + _load(list(out.glob("llm4b/tts_*.json")))
-    every = _load(list(out.rglob("tts_*.json")))
+    every = load_runs(out)
     stt_results = _load(list(out.glob("stt_*.json")))
 
     blind_scores, anchors = {}, None
