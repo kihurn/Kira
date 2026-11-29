@@ -3,6 +3,7 @@
 from va_voice.core.events import (
     CancelReply,
     CommitTurn,
+    DiscardDraftsOlderThan,
     Duck,
     PhrasePlayed,
     ReplyFinished,
@@ -143,3 +144,11 @@ def test_late_words_after_timeout_resume_still_cancel_while_user_speaks():
     assert run(fc, VadStart(11.0), Tick(11.85)) == [Duck(), Unduck()]
     assert fc.handle(Transcript(12.0, 1, "wait I meant Friday")) == [CancelReply(7)]
     assert fc.state == State.USER_SPEAKING
+
+
+def test_late_final_while_paused_is_redrafted():
+    fc = FloorController()
+    run(fc, VadStart(0), Transcript(0.5, 1, "so"), VadStop(1.0))
+    acts = fc.handle(Transcript(1.3, 2, "so then"))
+    assert acts == [DiscardDraftsOlderThan(2), StartDraft(2, "so then")]
+    assert fc.handle(SmartTurn(1.4, done=True)) == [CommitTurn(2, "so then")]

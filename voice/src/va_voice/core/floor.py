@@ -124,13 +124,16 @@ class FloorController:
             return []
         self._text = text
         actions: list[Action] = []
-        if self._draft_rev is not None:
+        redraft = self._state is State.USER_PAUSED and bool(text.strip())
+        if self._draft_rev is not None or redraft:
             self._draft_rev = None
             actions.append(DiscardDraftsOlderThan(rev_id))
         if self._state is State.ASSISTANT_DUCKED:
             actions += self._classify_overlap(t)
         elif self._reviewing and text.strip() and not self._is_backchannel():
             actions += self._cancel_reply()
+        elif redraft:
+            actions += self._start_draft()
         return actions
 
     def _smart_turn(self, done: bool) -> list[Action]:
