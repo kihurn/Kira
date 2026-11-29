@@ -14,6 +14,8 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "jiwer",
+    # newer releases need numpy 2, which chatterbox rules out on Python 3.11
+    "pyarrow<22",
     "faster-whisper",
     "kokoro",
     "chatterbox-tts==0.1.7",
