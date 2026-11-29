@@ -14,3 +14,6 @@ sessions/
 *.sqlite
 .env
 models/
+
+# Personal machine details
+LOCAL.md

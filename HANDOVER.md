@@ -8,7 +8,7 @@ A self-hosted voice assistant that feels like ChatGPT voice mode. In priority or
 2. **(a)** useful, with memory of the user via an Obsidian vault
 3. **(c)** true native full-duplex (deferred)
 
-The user is in Malaysia and speaks English with Malay place names mixed in (e.g. "Jalan Jasmin", "Cheras", "Subang"). They want the assistant's voice to be **US English, female, calm**.
+The user speaks English with local place names mixed in (e.g. "Jalan Jasmin", "Cheras", "Subang"). They want the assistant's voice to be **US English, female, calm**.
 
 ## Hardware
 - **Desktop (all real-time work):** Windows, Ryzen 5 7500F, RTX 4070 Super 12 GB, 32 GB RAM. On 24/7. Docker and Ollama are installed.
@@ -71,5 +71,5 @@ The user is in Malaysia and speaks English with Malay place names mixed in (e.g.
 
 ## Open items from the user
 - Pick a calm female Expresso speaker (or LibriTTS-R as plan B). Collect 3–5 reference clips plus Expresso anchor clips.
-- Edit the Malaysian names list in `bakeoff/stt_sentences.yaml` once M1 creates it.
+- Edit the local names list in `bakeoff/stt_sentences.yaml` once M1 creates it.
 - Decide where to edit Obsidian. Syncthing from the desktop to the laptop is assumed.

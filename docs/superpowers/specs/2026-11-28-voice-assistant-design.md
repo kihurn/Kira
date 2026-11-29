@@ -7,7 +7,7 @@ Status: Approved; updated 2026-11-29 (section 13 supersedes earlier sections whe
 
 Build a self-hosted, open-source voice assistant whose conversation *feels* human the way ChatGPT's voice mode does: it listens patiently, acknowledges without taking the floor, absorbs interruptions, laughs and breathes in the right places, and never fills a wait with dead air. It also remembers the user across conversations through a knowledge hub on an always-on laptop, which other agents can use too.
 
-The reference experience is a 23-minute ChatGPT voice session the user analysed. **What felt human:** quiet "mhm" while the user stumbled through reading an itinerary, a surprised "Oh!" on being corrected, an instant halt and pivot on interruption, matching the user's wry tone, micro-breaths before long sentences, paraphrasing a question instead of repeating it, chuckling at jokes, and speaking an on-topic bridging line while a search ran. **What felt robotic:** the same "let me take a look" stall 14 times, 5–6 s of silence while waiting on tools, ending almost every turn with an A-or-B question, 60-second list monologues, chipper "podcast host" energy against a relaxed user, and mispronounced Malaysian place names.
+The reference experience is a 23-minute ChatGPT voice session the user analysed. **What felt human:** quiet "mhm" while the user stumbled through reading an itinerary, a surprised "Oh!" on being corrected, an instant halt and pivot on interruption, matching the user's wry tone, micro-breaths before long sentences, paraphrasing a question instead of repeating it, chuckling at jokes, and speaking an on-topic bridging line while a search ran. **What felt robotic:** the same "let me take a look" stall 14 times, 5–6 s of silence while waiting on tools, ending almost every turn with an A-or-B question, 60-second list monologues, chipper "podcast host" energy against a relaxed user, and mispronounced local place names.
 
 ### Priorities (user-ranked)
 1. **(b) Believably human voice and timing.** First.
@@ -28,7 +28,7 @@ The reference experience is a 23-minute ChatGPT voice session the user analysed.
 - Native full-duplex models (Moshi) and fine-tuning them.
 - External tools (web search, Google Maps, Foodpanda menus). Planned later; the tool and bridging-line mechanism is designed in now.
 - A phone app. The phone comes later as a browser client over the same transport.
-- Languages other than English. Malay and other names inside English speech *are* in scope.
+- Languages other than English. Local and foreign names inside English speech *are* in scope.
 - Rewriting frameworks in Rust.
 
 **Anti-goals** (failure even if it technically works)
@@ -45,7 +45,7 @@ The reference experience is a 23-minute ChatGPT voice session the user analysed.
 - **Network:** gigabit Ethernet (Cat5e). LAN latency is negligible.
 - **VRAM is the binding constraint.** Windows takes about 0.5–1 GB for the display. A prior reading showed only **7,138 MiB free** with apps open. The ~10 GB model budget below is a hypothesis to measure first.
 - **Audio for testing:** headset microphone and headphones (no echo path). NVIDIA Broadcast is *off* for testing, because it can suppress soft backchannels and breaths.
-- **Language:** English, with Malay place names and some terms from other languages (e.g. "Jalan Jasmin", "Cheras", "Subang").
+- **Language:** English, with local place names and some terms from other languages (e.g. "Jalan Jasmin", "Cheras", "Subang").
 - **The vault is empty today.** Agents (this one and others) will write notes into it.
 - Implementation will be done by an AI coding model (Sonnet or similar). Every task needs an objective, measurable definition of done.
 
@@ -115,7 +115,7 @@ Anything on the live hot path runs on the **desktop**. Anything that is knowledg
   1. **Silero VAD** for speech/silence.
   2. **Smart Turn** (pipecat-ai/smart-turn, on CPU), run on silence onset, using the audio itself (rhythm and intonation). It decides "done" vs "still thinking."
   3. **Mood and laughter tagger** on CPU. It produces a per-turn tag such as `[user: tired, amused]` and a "user laughed" event.
-- **Streaming STT** on GPU. Bake-off candidates: faster-whisper large-v3-turbo (int8) and Parakeet. Whisper is the expected winner for Malaysian-accented English with Malay names.
+- **Streaming STT** on GPU. Bake-off candidates: faster-whisper large-v3-turbo (int8) and Parakeet. Whisper is the expected winner for the user's accented English with local names.
 - **Vocabulary hints:** the hub provides a word list (place names, people), passed to STT as an initial prompt or word boosting.
 - Every transcript update carries a monotonically increasing **revision id**.
 
@@ -284,7 +284,7 @@ All model choices (STT, LLM, TTS, embedding) are configuration, not code.
   - **Blind listening test** (Astra's): the same words ("Oh, you did.") in three contexts, shuffled. The user identifies which context is which, and all three must sound like the same person.
   - Time to first audio.
   - Sustained real-time factor while the LLM runs.
-- STT bake-off on the user's own speech with Malaysian names. **Exit:** chosen by word error rate on names plus latency.
+- STT bake-off on the user's own speech with local names. **Exit:** chosen by word error rate on names plus latency.
 
 **Phase 1: Live loop**
 - Pipecat pipeline, client, streaming STT, Smart Turn, LLM, TTS, floor controller, duck/cancel barge-in, context trimming, metrics and session recording.
@@ -355,7 +355,7 @@ Everything else has automated gates.
 **Replay set.**
 - Phase 1 includes a small **recording tool**. It plays an assistant reply and records the user's scripted interjections, timestamped relative to playback position.
 - The replay harness re-injects user segments at the same playback offsets.
-- **Initial set:** 10 scripted scenarios (the three acceptance cases plus pauses, fillers, laughter, corrections and Malay names), recorded once by the user. The ChatGPT session audio is optional extra material, not required.
+- **Initial set:** 10 scripted scenarios (the three acceptance cases plus pauses, fillers, laughter, corrections and local names), recorded once by the user. The ChatGPT session audio is optional extra material, not required.
 
 **Memory writes.**
 - Fact merges and `Profile.md` updates are applied automatically.
@@ -430,14 +430,14 @@ Everything else has automated gates.
 - Expresso female speakers **ex02** and **ex04** are the preferred reference voices. A builder cuts calm-style candidate clips from both; the user picks in one listening sitting. LibriTTS-R stays as plan B only.
 
 **Vault and laptop (user-decided)**
-- The laptop (`kihurn@kihurn-hp`, Linux Mint) holds the real vault as the source of truth and serves REST and MCP for current and future agents.
+- The laptop (Linux Mint; SSH details in the git-ignored `LOCAL.md`) holds the real vault as the source of truth and serves REST and MCP for current and future agents.
 - The desktop gets a read/edit copy via Syncthing, in a new folder **outside OneDrive**. The existing empty OneDrive vault is not used.
 
 **Repositories (user-decided; contract ownership is Claude's call)**
 - The vault-hub (M2) is **not built in this repo**. It is handed to the user's existing **V4ULT** project (`github.com/kihurn/V4ULT`, React + PocketBase today), whose own chat decides the stack and whether the hub lives inside V4ULT or beside it. The handoff prompt is `docs/handoffs/v4ult-hub.md`.
 - **The contract stays in this repo**: `contracts/src/va_contracts/hub.py` (M0) is the source of truth for routes, JSON shapes and auth. The hub, in whatever stack, must pass a contract test against it. Contract changes are proposed to the Kira project manager, never edited by the hub side.
 - The M2 plan stays as a reference for behaviour and gates (written for Python and FastAPI; the stack may change, the gates may not).
-- This repo is private on GitHub (`kihurn/Kira`). Commits and PRs carry no AI attribution lines. Pushing is automatic.
+- This repo is on GitHub (`kihurn/Kira`). Commits and PRs carry no AI attribution lines. Pushing is automatic.
 
 **Build process (user-decided)**
 - Order: M0, then M1 (bake-off), with M2 and M3 built in parallel while M1 waits on the user's listening and recording sittings.

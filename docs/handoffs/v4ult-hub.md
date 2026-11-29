@@ -12,7 +12,7 @@ You are taking on a new job for V4ULT: become the **knowledge hub** for Kira, my
 3. `contracts/src/va_contracts/hub.py`, once Kira's M0 merges. It is the source of truth for routes, JSON shapes and auth. Until it lands, use the M0 plan (`docs/superpowers/plans/2026-11-29-m0-contracts.md`, Task 2) as the contract.
 
 ## Non-negotiable requirements
-- **Where it runs:** 24/7 on my laptop, `ssh kihurn@kihurn-hp` (Linux Mint, i5-1135G7, 16 GB, no usable GPU). The current V4ULT_Server is a Windows `pocketbase.exe` on my desktop, so the hub is a new deployment on the laptop (systemd, restart always).
+- **Where it runs:** 24/7 on my laptop, the laptop over SSH (host and user in the git-ignored `LOCAL.md`) (Linux Mint, i5-1135G7, 16 GB, no usable GPU). The current V4ULT_Server is a Windows `pocketbase.exe` on my desktop, so the hub is a new deployment on the laptop (systemd, restart always).
 - **Source of truth:** a plain **Obsidian Markdown vault** on the laptop. The database is only an index and can always be rebuilt from the vault.
 - **Vault layout and note conventions:** exactly as spec 7.1, including `Assistant/Profile.md`, `Assistant/Memory/{People,Places,Preferences,Events}/`, `Assistant/Sessions/YYYY/MM/`, `Assistant/Lexicon.md` and `Assistant/Changelog.md`.
 - **Single write path:** agents never write vault files. All writes go through the write API, which:
