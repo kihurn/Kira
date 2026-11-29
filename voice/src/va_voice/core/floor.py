@@ -98,8 +98,8 @@ class FloorController:
         return []
 
     def _reply_started(self, reply: ReplyStarted) -> list[Action]:
-        user_turn = self._state in (State.USER_SPEAKING, State.USER_PAUSED)
-        if user_turn and _has_words(self._text):
+        speaking_words = self._state is State.USER_SPEAKING and _has_words(self._text)
+        if self._state is State.USER_PAUSED or speaking_words:
             return [CancelReply(reply.reply_id)]  # stale: the user has moved on
         self._reply_id = reply.reply_id
         self._n_phrases = reply.n_phrases

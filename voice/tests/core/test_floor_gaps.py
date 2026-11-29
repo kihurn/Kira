@@ -316,3 +316,11 @@ def test_punctuation_only_never_cancels(text):
     assert fc.handle(Tick(11.85)) == [Unduck()]
     assert fc.handle(Transcript(11.9, 2, text)) == []
     assert fc.handle(PhrasePlayed(12.0, 7, 2)) == []
+
+
+def test_reply_starting_while_user_paused_without_words_is_cancelled():
+    fc = FloorController()
+    run(fc, VadStart(1.0), VadStop(2.0), SmartTurn(2.1, done=True))
+    assert fc.handle(ReplyStarted(2.2, 8, 3, False)) == [CancelReply(8)]
+    assert fc.state == State.USER_PAUSED
+    assert fc.handle(Transcript(2.3, 1, "hello")) == [CommitTurn(1, "hello")]
