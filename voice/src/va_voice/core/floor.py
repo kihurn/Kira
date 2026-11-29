@@ -2,16 +2,25 @@
 
 from dataclasses import dataclass
 
+from va_voice.core.backchannel import is_backchannel
 from va_voice.core.events import (
     Action,
+    CancelReply,
     CommitTurn,
     DiscardDraftsOlderThan,
+    Duck,
     Event,
+    PhrasePlayed,
     PlayCue,
+    ReplyFinished,
+    ReplyStarted,
     SmartTurn,
     StartDraft,
     State,
+    Tick,
     Transcript,
+    Unduck,
+    UserNonSpeech,
     VadStart,
     VadStop,
 )
@@ -32,6 +41,16 @@ class FloorController:
         self._rev = -1
         self._text = ""
         self._draft_rev: int | None = None
+        self._vad_active = False
+        # current reply
+        self._reply_id: int | None = None
+        self._n_phrases = 0
+        self._ends_with_question = False
+        self._played = 0
+        # current overlap
+        self._onset = 0.0
+        self._turn_done = False  # Smart Turn said done before the overlap was classified
+        self._reviewing = False  # resumed on a backchannel, user still speaking
 
     @property
     def state(self) -> State:
@@ -43,43 +62,80 @@ class FloorController:
 
     def handle(self, event: Event) -> list[Action]:
         match event:
-            case VadStart():
-                return self._vad_start()
+            case VadStart(t=t):
+                self._vad_active = True
+                self._turn_done = False
+                return self._vad_start(t)
             case VadStop():
+                self._vad_active = False
                 return self._vad_stop()
-            case Transcript(rev_id=rev_id, text=text):
-                return self._transcript(rev_id, text)
+            case Transcript(t=t, rev_id=rev_id, text=text):
+                return self._transcript(t, rev_id, text)
             case SmartTurn(done=done):
                 return self._smart_turn(done)
+            case Tick(t=t) if self._state is State.ASSISTANT_DUCKED:
+                return self._classify_overlap(t)
+            case UserNonSpeech() if self._state is State.ASSISTANT_DUCKED:
+                return self._resume()
+            case ReplyStarted():
+                self._reply_id = event.reply_id
+                self._n_phrases = event.n_phrases
+                self._ends_with_question = event.ends_with_question
+                self._played = 0
+                self._reviewing = False
+                self._state = State.ASSISTANT_SPEAKING
+            case PhrasePlayed(reply_id=reply_id, phrase_index=index) if reply_id == self._reply_id:
+                self._played = index + 1
+            case ReplyFinished(reply_id=reply_id) if reply_id == self._reply_id:
+                return self._reply_finished()
         return []
 
-    def _vad_start(self) -> list[Action]:
+    def _vad_start(self, t: float) -> list[Action]:
+        if self._state is State.ASSISTANT_SPEAKING:
+            self._onset = t
+            self._text = ""  # from here on, any text belongs to the overlap
+            self._reviewing = False
+            self._state = State.ASSISTANT_DUCKED
+            return [Duck()]
         if self._state in (State.LISTENING, State.USER_PAUSED):
             if self._state is State.LISTENING:
-                self._text = ""  # leftovers from a finished turn or a resumed backchannel
+                self._text = ""  # leftovers from a finished turn or a resumed overlap
             self._state = State.USER_SPEAKING
         return []
 
     def _vad_stop(self) -> list[Action]:
+        if self._state is State.ASSISTANT_SPEAKING:
+            self._reviewing = False
+            self._text = ""  # a resumed overlap is never committed
         if self._state is not State.USER_SPEAKING:
             return []
         self._state = State.USER_PAUSED
         return self._start_draft()
 
-    def _transcript(self, rev_id: int, text: str) -> list[Action]:
+    def _transcript(self, t: float, rev_id: int, text: str) -> list[Action]:
         if rev_id <= self._rev:
             return []
         self._rev, self._text = rev_id, text
-        if self._draft_rev is None:
-            return []
-        self._draft_rev = None
-        return [DiscardDraftsOlderThan(rev_id)]
+        actions: list[Action] = []
+        if self._draft_rev is not None:
+            self._draft_rev = None
+            actions.append(DiscardDraftsOlderThan(rev_id))
+        if self._state is State.ASSISTANT_DUCKED:
+            actions += self._classify_overlap(t)
+        elif self._reviewing and text.strip() and not self._is_backchannel():
+            actions += self._cancel_reply()
+        return actions
 
     def _smart_turn(self, done: bool) -> list[Action]:
+        if self._state is State.ASSISTANT_DUCKED and not self._vad_active:
+            self._turn_done = done
         if self._state is not State.USER_PAUSED:
             return []
         if not done:
             return [PlayCue("backchannel")] if "backchannel" in self._config.cues_enabled else []
+        return self._end_turn()
+
+    def _end_turn(self) -> list[Action]:
         actions: list[Action] = []
         if self._text.strip():
             actions.append(CommitTurn(self._rev, self._text))
@@ -93,3 +149,49 @@ class FloorController:
             return []
         self._draft_rev = self._rev
         return [StartDraft(self._rev, self._text)]
+
+    def _is_backchannel(self) -> bool:
+        return is_backchannel(self._text, self._config.backchannel_max_words)
+
+    def _classify_overlap(self, t: float) -> list[Action]:
+        elapsed = t - self._onset
+        if elapsed < self._config.duck_window_s:
+            return []
+        answer_position = self._ends_with_question and self._played >= self._n_phrases - 1
+        if self._is_backchannel() and not answer_position:
+            if self._vad_active:
+                self._reviewing = True
+            else:
+                self._text = ""
+            return self._resume()
+        if self._text.strip():
+            return self._cancel_reply()
+        if elapsed >= self._config.resume_timeout_s:
+            return self._resume()
+        return []
+
+    def _resume(self) -> list[Action]:
+        self._state = State.ASSISTANT_SPEAKING
+        return [Unduck()]
+
+    def _cancel_reply(self) -> list[Action]:
+        self._reviewing = False
+        return [CancelReply(self._reply_id), *self._give_user_floor()]
+
+    def _give_user_floor(self) -> list[Action]:
+        """Hand over to the user, who may already have stopped (or finished) talking."""
+        if self._vad_active:
+            self._state = State.USER_SPEAKING
+            return []
+        self._state = State.USER_PAUSED
+        return self._end_turn() if self._turn_done else self._start_draft()
+
+    def _reply_finished(self) -> list[Action]:
+        self._reviewing = False
+        if self._state is State.ASSISTANT_DUCKED:
+            return [Unduck(), *self._give_user_floor()]
+        if self._state is State.ASSISTANT_SPEAKING:
+            if self._vad_active:
+                return self._give_user_floor()
+            self._state = State.LISTENING
+        return []
