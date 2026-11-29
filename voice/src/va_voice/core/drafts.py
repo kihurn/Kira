@@ -20,15 +20,16 @@ class DraftRegistry(Generic[H]):
     def accept_result(self, rev_id: int) -> bool:
         return rev_id in self._drafts
 
-    def commit(self, rev_id: int) -> H | None:
+    def commit(self, rev_id: int) -> tuple[H | None, list[H]]:
         """Commit `rev_id`, even with no draft yet, and drop every other draft.
 
-        Dropped handles are not returned: call `invalidate_older_than` first to cancel them.
+        Returns the committed handle and the dropped ones, for the caller to cancel.
         """
-        handle = self._drafts.get(rev_id)
+        handle = self._drafts.pop(rev_id, None)
+        dropped = list(self._drafts.values())
         self._drafts = {} if handle is None else {rev_id: handle}
         self._committed = rev_id
-        return handle
+        return handle, dropped
 
     def allow_side_effects(self, rev_id: int) -> bool:
         return rev_id == self._committed
