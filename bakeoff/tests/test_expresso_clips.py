@@ -11,7 +11,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
-from expresso_clips import extract
+from expresso_clips import extract, index
 
 from va_bakeoff.blind.manifest import load_manifest
 
@@ -31,7 +31,8 @@ def dataset(folder: Path, sad_lines: int = 6) -> Path:
     for speaker in ("ex01", "ex02", "ex04"):
         for style, lines in [("default", 6), ("happy", 6), ("sad", sad_lines), ("confused", 6)]:
             rows += [
-                row(f"{speaker}_{style}_{n:05d}", f"This is shared line number {n}.", 3.5)
+                # as in the real data: one speaker says a line in every style, nobody else says it
+                row(f"{speaker}_{style}_{n:05d}", f"{speaker} reads line number {n}.", 3.5)
                 for n in range(lines)
             ]
         rows.append(row(f"{speaker}_default_emphasis_00099", "Stressed words here now.", 12.0))
@@ -61,11 +62,27 @@ def test_extract_writes_reference_clips_and_manifest(tmp_path):
     for anchor in manifest.anchors:
         assert anchor.wav.is_file()
         assert anchor.entry == f"chatterbox-{anchor.id.split('-')[1]}"
-    assert {(a.sentence, a.context) for a in manifest.anchors} == {
-        (0, "good_news"),
-        (1, "corrected"),
-        (2, "skeptical"),
+    # each speaker's three recordings of one sentence, one per context, in that speaker's block
+    assert {(a.sentence, a.context, a.entry) for a in manifest.anchors} == {
+        (sentence, context, f"chatterbox-{speaker}")
+        for sentence, speaker in enumerate(("ex02", "ex04"))
+        for context in ("good_news", "corrected", "skeptical")
     }
+    for anchor in manifest.anchors:
+        speaker = anchor.id.split("-")[1]
+        assert manifest.sentences[anchor.sentence].startswith(speaker)
+
+
+def test_ids_used_by_more_than_one_recording_are_ignored(tmp_path):
+    folder = dataset(tmp_path / "data")
+    # the real data reuses a few ids for long passages
+    extra = [row("ex02_default_00000", "A very long passage that reuses an id.", 1.0)]
+    pq.write_table(pa.Table.from_pylist(extra), folder / "train-00001.parquet")
+
+    clips = index(sorted(folder.glob("*.parquet")))
+
+    assert "ex02_default_00000" not in clips[("ex02", "default")]
+    assert "ex02_default_00001" in clips[("ex02", "default")]
 
 
 def test_anchor_recordings_are_not_in_the_reference_clips(tmp_path):
