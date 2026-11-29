@@ -2,6 +2,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-28-voice-assistant-design.md`. Every agent reads the spec sections listed for its module, plus this index, plus its own plan. Nothing else is required.
 
+> **Updated 2026-11-29 (spec section 13):**
+> - M2 moves to its own repo, `kira-hub`, which owns `va_contracts.hub` and `SessionIngest`. This repo depends on it via a git dependency.
+> - Build order is M0, then M1 first, with M2 and M3 in parallel.
+> - The M3 overlap rule changes: a backchannel stays under review until the user's speech ends.
+> - The TTS gates are relaxed: TTFA up to ~500 ms, and naturalness outranks speed.
+>
+> Plans written before this note must be revised to match before they are built.
+
 ## Why modules
 
 The project is too large for one agent context. Each module:

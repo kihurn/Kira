@@ -1,7 +1,7 @@
 # Self-Hosted Expressive Voice Assistant — Design
 
 Date: 2026-11-28
-Status: Draft for approval
+Status: Approved; updated 2026-11-29 (section 13 supersedes earlier sections where they conflict)
 
 ## 1. Intent
 
@@ -397,7 +397,54 @@ Everything else has automated gates.
 
 **Licensing.** For personal use, so licence isn't a bake-off filter. Each candidate's licence is still recorded in the bake-off report.
 
-## 13. Left to the builder
+## 13. Decisions from the 2026-11-29 review (supersede earlier sections where they conflict)
+
+**Identity and intent (user-decided)**
+- The assistant is named **Kira**. The goal is to be as close to a human conversation as possible. Realism beats speed: slow replies are acceptable on complex turns, but playback must never stutter.
+- Default personality: calm, dry, brief, and mirroring the user's energy. Kira has her own context-driven emotions (amused, surprised, sympathetic, mildly teasing) within a calm range. She is never cold or annoyed toward the user unless the user explicitly asks for that (for example "be blunt", "roast me"). The option exists but is rarely used.
+- Reuse of components in other projects is out of scope until there is a finished product.
+
+**Listening and sessions (user-decided)**
+- No wake word. Once started, Kira listens continuously until paused, either with the page's pause button or by saying "Kira, pause". Resuming needs the button, because a paused mic is not processed.
+- All speech on the headset mic is treated as meant for Kira. Fragments and thinking aloud get silence or `<wait>`.
+- **A session ends** on any of: paused for more than 15 minutes, page closed, or 10 minutes of silence. The next speech starts a new session, which still has memory through the hub. This replaces the 6.10 trigger list.
+- Text transcripts are always kept. Raw audio of both channels is also kept for now (the user may restrict this later).
+
+**GPU (user-decided)**
+- Starting Kira unloads **all** Ollama models (`keep_alive: 0` for every loaded model). Kira holds the GPU while listening or briefly paused, and releases it after 15 minutes paused. The other tool reloads its models on its own.
+
+**Latency target (user-decided, replaces the ~900 ms goal and the TTS gates in section 12)**
+- Up to about **1.5 s** from end of user speech to Kira's first sound is acceptable when it buys a better voice. TTS time to first audio may go up to **~500 ms** if the voice is clearly more natural. Naturalness (the blind test) outranks speed in the bake-off decision.
+- The real-time factor gate stays: TTS must outrun playback while the LLM is generating, because stutter is never acceptable.
+
+**Cover lines and tools (user-decided, refines 6.5)**
+- Read-only lookups (vault search now; web, maps and food search later) may start speculatively before the user finishes. Actions with side effects still need a committed turn.
+- While a lookup runs, Kira speaks a cover line. A cover line uses only general, true knowledge. Example for "food in Bukit Bintang": "Bukit Bintang's got a lot of really good food stalls." It never states a specific name, price, hour or fact that the results could contradict.
+- Generic lines such as "let me take a look", "let me find that for you" and "I couldn't find that" are valid cover lines and a safety net. The rule is variety: no phrase repeats back to back, and each phrase has a per-session limit.
+- The cover line is used when the answer won't be ready almost immediately. A fast answer comes without filler.
+
+**Backchannel classification (Claude's call, fixes M3)**
+- An overlap that starts like a backchannel is not settled at the 300 ms window alone. While playback is ducked and resumed, the overlap stays under review until the user's speech ends. If later words make it substantive ("yeah, but no…"), the reply is cancelled then and the full overlap text becomes the user's turn. The M3 plan must be updated for this before it is built.
+
+**Voice (user-decided)**
+- Expresso female speakers **ex02** and **ex04** are the preferred reference voices. A builder cuts calm-style candidate clips from both; the user picks in one listening sitting. LibriTTS-R stays as plan B only.
+
+**Vault and laptop (user-decided)**
+- The laptop (`kihurn@kihurn-hp`, Linux Mint) holds the real vault as the source of truth and serves REST and MCP for current and future agents.
+- The desktop gets a read/edit copy via Syncthing, in a new folder **outside OneDrive**. The existing empty OneDrive vault is not used.
+
+**Repositories (Claude's call; the user may override)**
+- The vault-hub becomes **its own repository**, `kira-hub`, because it serves other agents too, runs on another machine, and has its own deploy cycle. A smaller repo per concern also keeps each builder's context small.
+- `kira-hub` owns the hub API contract (`va_contracts.hub`), published as a small package inside that repo. The `Kira` repo depends on it as a git dependency, pinned to a tag. Session and metrics records (`session.py`, `metrics.py`) stay in the `Kira` repo, because only the voice side writes them. `SessionIngest` moves with the hub contract, because the hub's API accepts it.
+- Both repos live on GitHub as private repos. Commits and PRs carry no AI attribution lines. Pushing is automatic.
+
+**Build process (user-decided)**
+- Order: M0, then M1 (bake-off), with M2 and M3 built in parallel while M1 waits on the user's listening and recording sittings.
+- The Opus session is project manager and reviewer. Each module is built by a separate Sonnet session on its own branch. A separate integration session merges the branches, and the Opus session reviews it.
+- Only the riskiest sessions get an Opus advisor: M3 (turn-taking logic) and the integration session. Other builders run without it, to save tokens.
+- Sol and Astra are used through the user, who relays exact prompts written by the project manager. Astra does the listening critique.
+
+## 14. Left to the builder
 - The specific ~8B LLM and embedding model, within the stated criteria.
 - Exact thresholds (duck sensitivity, the ~300 ms classification window, debounce timings), tuned against the replay set.
 - Whether llama-server runs natively on Windows or in Docker.
