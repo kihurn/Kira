@@ -325,7 +325,7 @@ A system can hit the latency target and still fail this test. Both are required.
 | Windows/Docker GPU and audio quirks | Audio stays in the browser. Server components run in Docker with GPU. llama-server may run natively. |
 | Laptop runs 24/7 without a charge limit | Optional smart plug cycling 40–80%. Low priority. |
 
-## 11. Decisions by Claude (user may override)
+## 11. Builder decisions (user may override)
 - Run the LLM on llama-server rather than Ollama for the live loop.
 - Start at an ~8B LLM; 12B is experimental.
 - Summarize sessions on the desktop GPU and store them on the laptop.
@@ -334,7 +334,7 @@ A system can hit the latency target and still fail this test. Both are required.
 - Monorepo layout.
 - 10-minute idle as session end.
 
-## 12. Resolved after builder review (Claude's calls unless marked)
+## 12. Resolved after builder review (builder calls unless marked)
 
 **Human checkpoints and pass rules.** The user is needed at batched checkpoints only:
 - recording the replay set
@@ -423,7 +423,7 @@ Everything else has automated gates.
 - Generic lines such as "let me take a look", "let me find that for you" and "I couldn't find that" are valid cover lines and a safety net. The rule is variety: no phrase repeats back to back, and each phrase has a per-session limit.
 - The cover line is used when the answer won't be ready almost immediately. A fast answer comes without filler.
 
-**Backchannel classification (Claude's call, fixes M3)**
+**Backchannel classification (PM call, fixes M3)**
 - An overlap that starts like a backchannel is not settled at the 300 ms window alone. While playback is ducked and resumed, the overlap stays under review until the user's speech ends. If later words make it substantive ("yeah, but no…"), the reply is cancelled then and the full overlap text becomes the user's turn. The M3 plan must be updated for this before it is built.
 
 **Voice (user-decided)**
@@ -433,7 +433,7 @@ Everything else has automated gates.
 - The laptop (Linux Mint; SSH details in the git-ignored `LOCAL.md`) holds the real vault as the source of truth and serves REST and MCP for current and future agents.
 - The desktop gets a read/edit copy via Syncthing, in a new folder **outside OneDrive**. The existing empty OneDrive vault is not used.
 
-**Repositories (user-decided; contract ownership is Claude's call)**
+**Repositories (user-decided; contract ownership is a PM call)**
 - The vault-hub (M2) is **not built in this repo**. It is handed to the user's existing **V4ULT** project (`github.com/kihurn/V4ULT`, React + PocketBase today), whose own chat decides the stack and whether the hub lives inside V4ULT or beside it. The handoff prompt is `docs/handoffs/v4ult-hub.md`.
 - **The contract stays in this repo**: `contracts/src/va_contracts/hub.py` (M0) is the source of truth for routes, JSON shapes and auth. The hub, in whatever stack, must pass a contract test against it. Contract changes are proposed to the Kira project manager, never edited by the hub side.
 - The M2 plan stays as a reference for behaviour and gates (written for Python and FastAPI; the stack may change, the gates may not).
