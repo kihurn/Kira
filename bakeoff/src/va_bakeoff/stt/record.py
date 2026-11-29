@@ -10,6 +10,7 @@ import soundfile as sf
 import yaml
 
 from va_bakeoff.config import BakeoffSettings
+from va_bakeoff.stt.metrics import name_count
 
 RATE = 16000
 SENTENCE_FILE = Path(__file__).parents[3] / "stt_sentences.yaml"
@@ -31,7 +32,13 @@ def sentence_file(local: Path = LOCAL_SENTENCE_FILE) -> Path:
 
 def load_sentences(path: Path | None = None) -> list[Sentence]:
     path = path or sentence_file()
-    return [Sentence(**item) for item in yaml.safe_load(path.read_text(encoding="utf-8"))]
+    sentences = [Sentence(**item) for item in yaml.safe_load(path.read_text(encoding="utf-8"))]
+    for n, sentence in enumerate(sentences, 1):
+        for name in sentence.names:
+            # a name the scorer cannot find would silently drop out of the error rate
+            if not name_count(name, sentence.text):
+                raise ValueError(f"{path}, sentence {n}: the name {name!r} is not in its text")
+    return sentences
 
 
 def record_all(

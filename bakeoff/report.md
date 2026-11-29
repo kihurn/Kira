@@ -137,6 +137,11 @@ test and the STT recordings are not done.
 - coqui-tts downloads the weights (about 2.1 GB) from `tts-hub/XTTS-v2`, a copy based on
   `coqui/XTTS-v2`. Its model.pth differs from the original by 265 bytes.
 - Live-viable with the 4b LLM for both voices.
+- Loading it needs the licence acceptance in each environment (`COQUI_TOS_AGREED=1`; no
+  `tos_agreed.txt` was written). Without it the load stops at an interactive prompt, which
+  would hang a server. The pytest speech test skips for the same reason.
+- The 8b overage is smaller than the swing in memory the desktop used before runs that day
+  (about 740 to 1,480 MiB; these two started at 1,442 and 1,273), so 8b is marginal.
 - With the 8b LLM it is over the memory limit by 6 MiB (ex02) and 112 MiB (ex04). The
   recorded peak spans both passes and the STT-busy pass reached it, so the JSON cannot show
   whether the STT-idle pass was over. For ex02 the choice between 8b and 4b may depend on

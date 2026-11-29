@@ -13,6 +13,11 @@ def _count(needle: list[str], haystack: list[str]) -> int:
     return sum(haystack[i : i + len(needle)] == needle for i in range(len(haystack)))
 
 
+def name_count(name: str, text: str) -> int:
+    """How often the scorer finds the name in the text."""
+    return _count(tokens(name), tokens(text))
+
+
 def name_error_rate(refs: list[str], hyps: list[str], names: list[str]) -> float:
     """Share of the names spoken (found in the references) that the transcripts lost."""
     total = missed = 0

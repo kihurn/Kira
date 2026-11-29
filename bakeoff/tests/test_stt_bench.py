@@ -120,3 +120,14 @@ def test_a_local_sentence_file_replaces_the_seeded_one(tmp_path):
     local.write_text('- {text: "Hi Sam.", names: [Sam]}', encoding="utf-8")
 
     assert sentence_file(local) == local
+
+
+def test_a_misspelled_name_is_reported_before_recording(tmp_path):
+    path = tmp_path / "stt_sentences.yaml"
+    path.write_text(
+        '- {text: "Hi Sam.", names: [Sam]}\n- {text: "Off to Subang.", names: [Subng]}\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="sentence 2.*Subng"):
+        load_sentences(path)
