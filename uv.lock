@@ -5,6 +5,7 @@ requires-python = "==3.11.*"
 [manifest]
 members = [
     "va-contracts",
+    "va-voice",
 ]
 
 [manifest.dependency-groups]
@@ -192,3 +193,14 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.6" }]
+
+[[package]]
+name = "va-voice"
+version = "0.1.0"
+source = { editable = "voice" }
+dependencies = [
+    { name = "va-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "va-contracts", editable = "contracts" }]

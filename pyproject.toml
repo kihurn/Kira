@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["contracts"]
+members = ["contracts", "voice"]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
