@@ -52,6 +52,7 @@ class FloorController:
         # current reply
         self._reply_id: int | None = None
         self._n_phrases = 0
+        self._ends_with_question = False
         self._played = 0
         # current overlap
         self._onset = 0.0
@@ -99,6 +100,7 @@ class FloorController:
     def _reply_started(self, reply: ReplyStarted) -> list[Action]:
         self._reply_id = reply.reply_id
         self._n_phrases = reply.n_phrases
+        self._ends_with_question = reply.ends_with_question
         self._played = 0
         self._reviewing = False
         if self._state is State.ASSISTANT_DUCKED:
@@ -208,8 +210,9 @@ class FloorController:
         return []
 
     def _answer_position(self) -> bool:
-        """On the last phrase, even "yeah" is an answer (spec 6.3)."""
-        return self._played >= self._n_phrases - 1
+        """Even "yeah" is a turn once the reply has asked its question or ended (spec 6.3)."""
+        asking = self._ends_with_question and self._played >= self._n_phrases - 1
+        return asking or self._played >= self._n_phrases
 
     def _review_cancels(self) -> bool:
         if not _has_words(self._text):
