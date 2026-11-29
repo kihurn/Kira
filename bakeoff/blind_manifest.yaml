@@ -21,8 +21,8 @@ contexts:
 entries:
   - {id: chatterbox-ex02, adapter: chatterbox-turbo, voice_dir: bakeoff/voices/expresso_ex02}
   - {id: chatterbox-ex04, adapter: chatterbox-turbo, voice_dir: bakeoff/voices/expresso_ex04}
-  - {id: voxcpm-ex02, adapter: voxcpm15, voice_dir: bakeoff/voices/expresso_ex02}
-  - {id: voxcpm-ex04, adapter: voxcpm15, voice_dir: bakeoff/voices/expresso_ex04}
+  - {id: xtts-ex02, adapter: xtts-v2, voice_dir: bakeoff/voices/expresso_ex02}
+  - {id: xtts-ex04, adapter: xtts-v2, voice_dir: bakeoff/voices/expresso_ex04}
   - {id: kokoro-af_heart, adapter: kokoro, voice_dir: null}
 
 anchors: []

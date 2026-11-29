@@ -24,12 +24,14 @@ from va_bakeoff.tts.base import TTSAdapter
 from va_bakeoff.tts.chatterbox_adapter import ChatterboxTurboAdapter
 from va_bakeoff.tts.kokoro_adapter import KokoroAdapter
 from va_bakeoff.tts.voxcpm_adapter import VoxCPMAdapter
+from va_bakeoff.tts.xtts_adapter import XttsAdapter
 from va_bakeoff.vram import VramSampler, read_vram
 
 ADAPTERS: dict[str, Callable[[], TTSAdapter]] = {
     "kokoro": KokoroAdapter,
     "chatterbox-turbo": ChatterboxTurboAdapter,
     "voxcpm15": VoxCPMAdapter,
+    "xtts-v2": XttsAdapter,
 }
 
 PHRASES = [

@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -5,6 +7,7 @@ import soundfile as sf
 from va_bakeoff.tts.chatterbox_adapter import ChatterboxTurboAdapter
 from va_bakeoff.tts.kokoro_adapter import KokoroAdapter
 from va_bakeoff.tts.voxcpm_adapter import VoxCPMAdapter
+from va_bakeoff.tts.xtts_adapter import XttsAdapter
 
 pytestmark = pytest.mark.gpu
 
@@ -56,6 +59,24 @@ def test_voxcpm_streams_a_cloned_voice(voxcpm, kokoro, tmp_path):
     assert len(chunks) > 1, "not streaming"
     assert all(c.dtype == np.float32 and c.ndim == 1 for c in chunks)
     assert_speech(np.concatenate(chunks), voxcpm.sample_rate)
+
+
+@pytest.mark.skipif(
+    os.environ.get("COQUI_TOS_AGREED") != "1", reason="XTTS-v2 licence not accepted here"
+)
+def test_xtts_streams_a_cloned_voice(clean_gpu, kokoro, tmp_path):
+    words = "This is a calm reference recording. I am reading a few plain sentences, slowly."
+    sf.write(tmp_path / "ref.wav", synthesize(kokoro, words), kokoro.sample_rate)
+    adapter = XttsAdapter()
+    adapter.load()
+
+    text = "Oh, you did. That is wonderful news, and I am very glad to hear it."
+    chunks = list(adapter.synthesize_stream(text, tmp_path))
+    adapter.unload()
+
+    assert len(chunks) > 1, "not streaming"
+    assert all(c.dtype == np.float32 and c.ndim == 1 for c in chunks)
+    assert_speech(np.concatenate(chunks), adapter.sample_rate)
 
 
 def test_kokoro_speaks(kokoro):
