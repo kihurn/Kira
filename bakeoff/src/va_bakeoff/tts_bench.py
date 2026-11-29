@@ -3,12 +3,14 @@
 import argparse
 import itertools
 import json
+import os
 import tempfile
 import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -21,11 +23,13 @@ from va_bakeoff.stt.whisper_adapter import WhisperAdapter
 from va_bakeoff.tts.base import TTSAdapter
 from va_bakeoff.tts.chatterbox_adapter import ChatterboxTurboAdapter
 from va_bakeoff.tts.kokoro_adapter import KokoroAdapter
+from va_bakeoff.tts.voxcpm_adapter import VoxCPMAdapter
 from va_bakeoff.vram import VramSampler, read_vram
 
 ADAPTERS: dict[str, Callable[[], TTSAdapter]] = {
     "kokoro": KokoroAdapter,
     "chatterbox-turbo": ChatterboxTurboAdapter,
+    "voxcpm15": VoxCPMAdapter,
 }
 
 PHRASES = [
@@ -111,11 +115,36 @@ def stt_busy(stt: WhisperAdapter, wav: Path):
         raise RuntimeError(f"STT failed while busy: {errors[0]}")
 
 
+@contextmanager
+def abort_after(seconds: float, abort: Callable[[], None]):
+    """Calls abort from a timer thread if the block is still running after `seconds`."""
+    timer = threading.Timer(seconds, abort)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+
+
+def _give_up(url: str, seconds: float) -> None:
+    # when the models overflow the card, Windows pages GPU memory and a phrase takes minutes
+    print(
+        f"ABORT: no result after {seconds:.0f} s, GPU memory used {read_vram()[0]} MiB",
+        flush=True,
+    )
+    try:
+        unload_all_models(url)
+    finally:
+        os._exit(2)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter", required=True, choices=sorted(ADAPTERS))
     parser.add_argument("--voice-entry", type=Path, help="directory holding ref.wav")
     parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--timeout-s", type=float, default=300.0, help="limit for the GPU runs")
     args = parser.parse_args()
     settings = BakeoffSettings()
     entry = args.voice_entry.name if args.voice_entry else "builtin"
@@ -136,8 +165,13 @@ def main() -> None:
         sf.write(clip, wav, adapter.sample_rate)
         stt.transcribe(clip, [])
         resident_used = read_vram()[0]
+        give_up = partial(_give_up, settings.ollama_url, args.timeout_s)
         try:
-            with VramSampler() as vram, LLMLoad(settings) as load:
+            with (
+                abort_after(args.timeout_s, give_up),
+                VramSampler() as vram,
+                LLMLoad(settings) as load,
+            ):
                 start = time.perf_counter()
                 tokens_at_start = load.tokens_generated
                 measurements = run_phrases(adapter, args.voice_entry, args.runs)
