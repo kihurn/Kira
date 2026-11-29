@@ -6,6 +6,7 @@ Output: bakeoff/voices/expresso_<speaker>/ref*.wav, anchor WAVs, and a blind-tes
 
 import argparse
 import io
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +21,14 @@ MIN_S, MAX_S, GAP_S = 10.0, 15.0, 0.25
 
 def index(files: list[Path]) -> dict[tuple[str, str], dict[str, str]]:
     """(speaker, style) -> {clip id: text}, read without the audio."""
+    rows = [
+        row for file in files for row in pq.read_table(file, columns=["id", "text"]).to_pylist()
+    ]
+    # a few long passages reuse an id, which would pair one recording with another's text
+    count = Counter(row["id"] for row in rows)
     clips: dict[tuple[str, str], dict[str, str]] = {}
-    for file in files:
-        for row in pq.read_table(file, columns=["id", "text"]).to_pylist():
+    for row in rows:
+        if count[row["id"]] == 1:
             parts = row["id"].split("_")  # ex02_default_longform_00001
             key = (parts[0], "_".join(parts[1:-1]))
             clips.setdefault(key, {})[row["id"]] = row["text"]
@@ -38,24 +44,32 @@ def load_audio(files: list[Path], ids: set[str]) -> dict[str, tuple[np.ndarray, 
     return audio
 
 
-def pick_anchors(clips: dict, styles: list[str]) -> list[tuple[str, dict[str, str]]]:
-    """One sentence per style that every speaker recorded in that style: (text, speaker->id)."""
-    picked: list[tuple[str, dict[str, str]]] = []
-    for style in styles:
-        by_speaker = [
-            {text: clip_id for clip_id, text in sorted(clips.get((s, style), {}).items())}
-            for s in SPEAKERS
+def pick_sentences(clips: dict, styles: list[str]) -> list[tuple[str, str, dict[str, str]]]:
+    """One (text, speaker, style -> clip id) per context.
+
+    The speakers read almost entirely different sentences, but each reads the same one in every
+    style. So there is one sentence per speaker, with a real recording for every context, and
+    the first speaker supplies the remaining sentences.
+    """
+    picked: list[tuple[str, str, dict[str, str]]] = []
+    wanted = SPEAKERS + SPEAKERS[:1] * (len(styles) - len(SPEAKERS))
+    for speaker in wanted:
+        by_style = [
+            {text: clip_id for clip_id, text in sorted(clips.get((speaker, style), {}).items())}
+            for style in styles
         ]
-        used = {text for text, _ in picked}
-        shared = sorted(
+        used = {text for text, _, _ in picked}
+        shared = [
             text
-            for text in set.intersection(*map(set, by_speaker))
-            if text not in used and 3 <= len(text.split()) <= 14
-        )
+            for text in by_style[0]
+            if text not in used
+            and 3 <= len(text.split()) <= 14
+            and all(text in texts for texts in by_style)
+        ]
         if not shared:
-            raise RuntimeError(f"no unused sentence recorded by {SPEAKERS} in style {style}")
-        text = shared[0]
-        picked.append((text, {s: ids[text] for s, ids in zip(SPEAKERS, by_speaker, strict=True)}))
+            raise RuntimeError(f"{speaker}: no unused sentence recorded in all of {styles}")
+        ids = {style: texts[shared[0]] for style, texts in zip(styles, by_style, strict=True)}
+        picked.append((shared[0], speaker, ids))
     return picked
 
 
@@ -89,18 +103,20 @@ def extract(data: Path, voices: Path, out: Path, template: Path) -> Path:
     contexts = list(manifest["contexts"])
     styles = [manifest["contexts"][c]["style"] for c in contexts]
     clips = index(files)
-    anchors = pick_anchors(clips, styles)
-    anchor_texts = {text for text, _ in anchors}
+    sentences = pick_sentences(clips, styles)
+    sentence_texts = {text for text, _, _ in sentences}
 
     out.mkdir(parents=True, exist_ok=True)
-    manifest["sentences"] = [text for text, _ in anchors]
+    manifest["sentences"] = [text for text, _, _ in sentences]
     manifest["anchors"] = []
     entry_of = {Path(e["voice_dir"]).name: e["id"] for e in manifest["entries"] if e["voice_dir"]}
-    audio = load_audio(files, {i for _, ids in anchors for i in ids.values()})
-    for sentence, ((_, ids), context) in enumerate(zip(anchors, contexts, strict=True)):
-        for speaker, clip_id in ids.items():
+    # real recordings: the first sentence of each speaker, in all contexts
+    anchored = list(enumerate(sentences[: len(SPEAKERS)]))
+    audio = load_audio(files, {i for _, (_, _, ids) in anchored for i in ids.values()})
+    for sentence, (_, speaker, ids) in anchored:
+        for context, style in zip(contexts, styles, strict=True):
             path = out / f"{speaker}_{context}.wav"
-            sf.write(path, *audio[clip_id])
+            sf.write(path, *audio[ids[style]])
             manifest["anchors"].append(
                 {
                     "id": f"human-{speaker}-{context}",
@@ -116,12 +132,12 @@ def extract(data: Path, voices: Path, out: Path, template: Path) -> Path:
         folder.mkdir(parents=True, exist_ok=True)
         wanted = {"ref.wav": CALM} | {f"ref_{style}.wav": (style,) for style in styles}
         for name, from_styles in wanted.items():
-            # a reference never says an anchor sentence, so the clone cannot copy its delivery
+            # a reference never says a test sentence, so the clone cannot copy its delivery
             candidates = [
                 clip_id
                 for style in from_styles
                 for clip_id, text in sorted(clips.get((speaker, style), {}).items())
-                if text not in anchor_texts
+                if text not in sentence_texts
             ]
             reference = build_reference(candidates, files)
             if reference is None:
