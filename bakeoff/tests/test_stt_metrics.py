@@ -32,3 +32,10 @@ def test_no_names_in_references_is_an_error():
 def test_word_error_rate_ignores_case_and_punct():
     assert word_error_rate(["Yes, it's here."], ["yes its here"]) == 0.0
     assert word_error_rate(["one two"], ["one three"]) == 0.5
+
+
+def test_possessive_still_counts_as_the_name():
+    refs = ["Arjun's flight lands soon."]
+
+    assert name_error_rate(refs, ["arjun’s flight lands soon"], ["Arjun"]) == 0.0
+    assert name_error_rate(refs, ["are june's flight lands soon"], ["Arjun"]) == 1.0

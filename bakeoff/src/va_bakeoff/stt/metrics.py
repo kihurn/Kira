@@ -14,19 +14,19 @@ def _count(needle: list[str], haystack: list[str]) -> int:
 
 
 def name_count(name: str, text: str) -> int:
-    """How often the scorer finds the name in the text."""
-    return _count(tokens(name), tokens(text))
+    """How often the scorer finds the name in the text. A possessive "'s" still counts."""
+    without_possessive = re.sub(r"['’]s\b", "", text)
+    return _count(tokens(name), tokens(without_possessive))
 
 
 def name_error_rate(refs: list[str], hyps: list[str], names: list[str]) -> float:
     """Share of the names spoken (found in the references) that the transcripts lost."""
     total = missed = 0
     for ref, hyp in zip(refs, hyps, strict=True):
-        ref_tokens, hyp_tokens = tokens(ref), tokens(hyp)
         for name in names:
-            spoken = _count(tokens(name), ref_tokens)
+            spoken = name_count(name, ref)
             total += spoken
-            missed += max(0, spoken - _count(tokens(name), hyp_tokens))
+            missed += max(0, spoken - name_count(name, hyp))
     if total == 0:
         raise ValueError("no name from the list appears in the references")
     return missed / total
